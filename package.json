@@ -1,15 +1,15 @@
 {
   "name": "w-serv-webdata",
-  "version": "1.1.75",
+  "version": "1.1.76",
   "main": "dist/w-serv-webdata-server.umd.js",
   "dependencies": {
-    "w-serv-broadcast": "^1.1.65",
-    "w-sync-webdata": "^1.1.59",
-    "wsemi": "^1.9.93"
+    "w-serv-broadcast": "^1.1.66",
+    "w-sync-webdata": "^1.1.60",
+    "wsemi": "^1.9.94"
   },
   "devDependencies": {
-    "w-converhp": "^2.1.64",
-    "w-orm-lowdb": "^1.0.94",
+    "w-converhp": "^2.1.65",
+    "w-orm-lowdb": "^1.0.95",
     "w-package-tools": "^1.1.33"
   },
   "scripts": {
