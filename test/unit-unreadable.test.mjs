@@ -6,16 +6,16 @@ import WServWebdataServer from '../src/WServWebdataServer.mjs'
 import WServWebdataServerExec from '../src/WServWebdataServerExec.mjs'
 import WServWebdataClient from '../src/WServWebdataClient.mjs'
 import genPollingGate from '../src/genPollingGate.mjs'
-import probeReadable from '../src/probeReadable.mjs'
 import { genRun, linkCtl } from './tools/clientHarness.mjs'
 import { genTracer } from './tools/tracer.mjs'
 import { genBoom, genUnreadables } from './tools/unreadable.mjs'
+import { buildTracked } from './tools/buildTracked.mjs'
 
 
-//不可讀之值(已撤銷之Proxy、陷阱拋錯之Proxy、Symbol.toStringTag取值拋錯之物件)於判斷函數之連動(帳本R20; 主控裁定: wsemi 1.9.69第8批, 判斷函數對此類值回false而不拋錯, dspec〈輸入參數之檢測機制〉§5.3 C2)
-//  修前(wsemi 1.9.68): 判斷函數(isobj、iseobj、isarr、isestr、isfun、isbol、haskey)對不可讀之值拋錯, 本套件數處防線借其拋錯而讓不可讀之值走失敗通道;
-//  修後: 判斷函數回false, 須走失敗通道之站點(輪詢身分關卡之輸入、kpOrm、前端$fapi之末參數)改以src/probeReadable.mjs明確判定, 其餘站點之判斷結果(false)本即走既定之失敗或預設通道, 本檔逐站點釘住
-//站點全集與處置見規則帳本R20; 敵意值集見test/tools/unreadable.mjs
+//不可讀之值(已撤銷之Proxy、陷阱拋錯之Proxy、Symbol.toStringTag取值拋錯之物件)於判斷函數之連動(帳本R20; dspec〈輸入參數之檢測機制〉§5.3 C2、§4 V11「讀取拋錯即無效」)
+//  wsemi 1.9.69起判斷函數(isobj、iseobj、isarr、isestr、isbol、haskey)對讀取即拋錯之值回false而不拋錯; 1.9.96起isfun以typeof判定, 對已撤銷之函數Proxy回true;
+//  故須走失敗通道之站點以wsemi之chkReadable(輪詢身分關卡之輸入、kpOrm、前端$fapi之末參數)與src/isFunUsable.mjs(各函數站點)明確判定, 其餘站點之判斷結果(false)本即走既定之失敗或預設通道, 本檔逐站點釘住
+//站點全集與處置見規則帳本R20、R21; 敵意值集見test/tools/unreadable.mjs; 函數站點對async generator函數與判型之收拒見unit-isFunUsable
 describe('unit-unreadable', function() {
 
     //fdTmp, 本測試暫存檔之專用資料夾, 測完即刪
@@ -44,67 +44,12 @@ describe('unit-unreadable', function() {
         return !String(v && v.message !== undefined ? v.message : v).includes(SECRET)
     }
 
-    //tagKinds, 型別標籤不可讀者(wsemi判斷函數一律回false)
+    //tagKinds, 型別標籤不可讀者(wsemi判斷函數isobj等一律回false; isfun以typeof判定, 其中函數類之Proxy回true)
     let tagKinds = () => genUnreadables(SECRET).filter((u) => u.kind === 'tag')
 
-    //fnKinds, 加上has陷阱拋錯者(isfun與isbol判型時另讀Symbol.toStringTag之in判斷, 修前對其拋錯、1.9.69回false; 供以isfun判定之站點)
-    let fnKinds = () => genUnreadables(SECRET).filter((u) => u.kind === 'tag' || u.kind === 'has')
-
-    describe('probeReadable(探針)', function() {
-
-        it('可讀之值回空字串: 原始值、一般物件、陣列、函數、null; 任何選項皆同', function() {
-            let vs = [undefined, null, 0, 'a', true, Symbol('s'), 10n, {}, { a: 1 }, [], [1], function() {}, () => {}, new Date(), new Map(), Object.create(null)]
-            for (let v of vs) {
-                assert.strict.equal(probeReadable(v), '')
-                assert.strict.equal(probeReadable(v, { hasKeys: ['__sysToken__', Symbol.toStringTag], ownKeys: true, asFun: true }), '', String(typeof v))
-            }
-        })
-
-        it('不可讀之值: 標籤不可讀者無選項即回非空原因; 標籤可讀者依選項(hasKeys: has陷阱, ownKeys: 可列舉鍵之走訪)回非空原因; 皆不拋錯', function() {
-            for (let u of genUnreadables(SECRET)) {
-                let note = u.name
-                let r0 = probeReadable(u.value)
-                let rHas = probeReadable(u.value, { hasKeys: ['k'] })
-                let rKeys = probeReadable(u.value, { ownKeys: true })
-                let rFun = probeReadable(u.value, { asFun: true })
-                if (u.kind === 'tag') {
-                    assert.strict.notEqual(r0, '', note)
-                    assert.strict.notEqual(rHas, '', note)
-                    assert.strict.notEqual(rKeys, '', note)
-                    assert.strict.notEqual(rFun, '', note)
-                }
-                else if (u.kind === 'has') {
-                    assert.strict.equal(r0, '', `${note}: 無選項只觸碰標籤`)
-                    assert.strict.notEqual(rHas, '', note)
-                    assert.strict.equal(rKeys, '', `${note}: 走訪不觸發has陷阱`)
-                    assert.strict.notEqual(rFun, '', `${note}: 函數判型(lodash isFunction)讀Symbol.toStringTag之in`)
-                    assert.strict.equal(rHas.includes(SECRET), true, `${note}: 原因取自陷阱拋出之錯誤`)
-                }
-                else {
-                    assert.strict.equal(r0, '', note)
-                    assert.strict.equal(rHas, '', `${note}: in判斷不觸發ownKeys等陷阱`)
-                    assert.strict.equal(rFun, '', `${note}: 函數判型不走訪可列舉鍵`)
-                    assert.strict.notEqual(rKeys, '', note)
-                    assert.strict.equal(rKeys.includes(SECRET), true, `${note}: 原因取自陷阱拋出之錯誤`)
-                }
-            }
-        })
-
-        it('拋出非Error或空訊息者: 原因為非空字串(不回空字串而被當成可讀)', function() {
-            let mk = (v) => {
-                return {
-                    get [Symbol.toStringTag]() {
-                        throw v
-                    },
-                }
-            }
-            for (let thrown of [null, undefined, '', 0, {}]) {
-                let r = probeReadable(mk(thrown))
-                assert.strict.equal(typeof r === 'string' && r !== '', true, String(thrown))
-            }
-        })
-
-    })
+    //notFnKinds, 函數站點須拒絕者(帳本R21): 標籤不可讀者(含已撤銷與全陷阱拋錯之函數Proxy), 另加has陷阱拋錯之物件Proxy(非函數);
+    //  has陷阱拋錯之函數Proxy可讀(標籤可讀、可呼叫)而視為函數, 不在此列(見unit-isFunUsable)
+    let notFnKinds = () => genUnreadables(SECRET).filter((u) => u.kind === 'tag' || (u.kind === 'has' && typeof u.value !== 'function'))
 
     describe('伺服端資料通道(站點: getUserIdByToken之回傳值)', function() {
 
@@ -291,21 +236,11 @@ describe('unit-unreadable', function() {
             }
         }
 
-        //tryBuild, 建構並於成功時停止(修前紅時不遺留計時器), 回傳拋出之錯誤(未拋錯為null)
+        //tryBuild, 建構並於成功時停止, 失敗時亦不遺留計時器(見tools/buildTracked), 回傳拋出之錯誤(未拋錯為null); 建構失敗當下不得遺留interval(帳本R2)
         let tryBuild = (opt) => {
-            let srv = null
-            let err = null
-            try {
-                srv = new WServWebdataServer(evem(), opt)
-            }
-            catch (e) {
-                err = e
-            }
-            if (srv) {
-                srv.clearBroadcast()
-                srv.clearSync()
-            }
-            return err
+            let r = buildTracked(() => new WServWebdataServer(evem(), opt))
+            assert.strict.equal(r.nLeft, 0, `建構失敗時遺留interval: ${r.err && r.err.message}`)
+            return r.err
         }
 
         //kpOrm為可列舉鍵之走訪即拋錯者(ownKeys、getPrototypeOf、getOwnPropertyDescriptor陷阱): 標籤可讀故isobj為true, 但iseobj回false(1.9.69),
@@ -352,29 +287,34 @@ describe('unit-unreadable', function() {
 
     })
 
-    describe('前端$fapi(站點: executeShell之isfun(末參數)與isestr(token))', function() {
+    describe('前端$fapi(站點: executeShell之chkReadable、isFunUsable(末參數)與isestr(token))', function() {
 
         let bound = async(log) => {
             await log.tr.wait({ type: 'hook', name: 'getServerMethods' })
         }
 
-        //末參數: wsemi 1.9.69之isfun對不可讀之值回false, 若不檢查, 不可讀之末參數被當成一般資料參數送出(已撤銷之函數Proxy經JSON序列化成為null), 修前isfun拋錯使呼叫reject
-        it('末參數不可讀: 呼叫reject(固定訊息, 不帶值), 不呼叫getToken、不送出請求', async function() {
+        //trackProgress, 記錄使用端之tabA.select(本套件自身之請求帶第4參數signal, 使用端者不帶)交給execute之第3參數(進度回調), 須於run之前掛上
+        let trackProgress = (cl) => {
+            let progs = []
+            let execute = cl.execute
+            cl.execute = function(func, input, cbProgress, opt) {
+                if (func === 'tabA.select' && opt === undefined) {
+                    progs.push(cbProgress)
+                }
+                return execute.call(this, func, input, cbProgress, opt)
+            }
+            return progs
+        }
+
+        //末參數: 若不檢查, 不可讀之末參數不是可用之函數, 會被當成一般資料參數送出(已撤銷之函數Proxy經JSON序列化成為null)(帳本R20)
+        it('末參數不可讀(標籤不可讀: 已撤銷與全陷阱拋錯之Proxy、Symbol.toStringTag取值拋錯): 呼叫reject(固定訊息, 不帶值), 不呼叫getToken、不送出請求', async function() {
             this.timeout(60000)
             let { cl, inputs } = linkCtl()
             let log = run(cl, { getToken: () => 'tok' })
             await bound(log)
             //userSent, 使用端呼叫帶資料參數而送出之請求數(輪詢之輸入無__sysInputArgs__, 同步之select無參數)
             let userSent = () => inputs.filter((v) => Array.isArray(v.__sysInputArgs__) && v.__sysInputArgs__.length > 0).length
-            //只含isfun修前會拋錯者(標籤不可讀、has陷阱拋錯); ownKeys類陷阱拋錯者isfun修前後皆不拋錯(標籤與has皆可讀), 不在此類(其值交傳輸層序列化)
-            //另加has回true者: lodash之isFunction於Symbol.toStringTag之in為true時另讀自有性(getOwnPropertyDescriptor陷阱)並暫時改寫該鍵(set、deleteProperty陷阱), 其陷阱拋錯者修前亦拋
-            let boom = genBoom(SECRET)
-            let extras = [
-                { name: 'has-true-and-getOwnPropertyDescriptor-throws', value: new Proxy({}, { has: () => true, getOwnPropertyDescriptor: boom }) },
-                { name: 'has-true-and-deleteProperty-throws', value: new Proxy({}, { has: () => true, deleteProperty: boom }) },
-                { name: 'function-with-own-toStringTag-and-getOwnPropertyDescriptor-throws', value: new Proxy(Object.assign(function() {}, { [Symbol.toStringTag]: 'X' }), { getOwnPropertyDescriptor: boom }) },
-            ]
-            for (let u of [...fnKinds(), ...extras]) {
+            for (let u of tagKinds()) {
                 let nSent = userSent()
                 let nToken = log.nToken
                 let e = await log.fapi.tabA.select({ id: 'a' }, u.value).then(() => null, (err) => err)
@@ -389,6 +329,7 @@ describe('unit-unreadable', function() {
         it('可讀之末參數行為不變: 函數為進度回調(剔除不送)、一般值與取值拋錯之物件為資料參數(送出)', async function() {
             this.timeout(60000)
             let { cl, inputs } = linkCtl()
+            let progs = trackProgress(cl)
             let log = run(cl, { getToken: () => 'tok' })
             await bound(log)
             let sentArgs = (n) => inputs.slice(n).map((v) => v.__sysInputArgs__).filter((a) => Array.isArray(a) && a.length > 0)
@@ -396,6 +337,7 @@ describe('unit-unreadable', function() {
             let fprog = () => {}
             await log.fapi.tabA.select({ id: 'a' }, fprog)
             assert.strict.deepEqual(sentArgs(n0), [[{ id: 'a' }]], '末參數為函數: 視為進度回調, 不送')
+            assert.ok(progs[progs.length - 1] === fprog, '交給execute之進度回調即末參數')
             let n1 = inputs.length
             await log.fapi.tabA.select({ id: 'b' }, 'x')
             assert.strict.deepEqual(sentArgs(n1), [[{ id: 'b' }, 'x']], '末參數為一般值: 資料')
@@ -404,11 +346,46 @@ describe('unit-unreadable', function() {
             Object.defineProperty(getterThrows, 'length', { get: genBoom(SECRET), enumerable: true })
             await log.fapi.tabA.select(getterThrows)
             let a = sentArgs(n2)
-            assert.strict.equal(a.length, 1, '標籤可讀而取值拋錯之物件: 修前後皆非函數, 為資料參數送出')
+            assert.strict.equal(a.length, 1, '標籤可讀而取值拋錯之物件: 非函數, 為資料參數送出')
             assert.strict.equal(a[0][0], getterThrows)
         })
 
-        //回調: 建構時已驗為函數, 建構後才不可讀(已撤銷之函數Proxy)者, 呼叫時拋錯而走error事件(callHook之catch), 不被isfun之false靜默略過(修前isfun於callHook拋錯)
+        //標籤可讀者依型別處理(帳本R20、R21): wsemi 1.9.96起isfun以typeof判定、不讀has與自有性, chkReadable預設只讀標籤, 故has與自有性陷阱拋錯者不再屬不可讀
+        it('標籤可讀而has、自有性陷阱拋錯者: 函數類為進度回調(剔除不送), 物件類為資料參數(送出)', async function() {
+            this.timeout(60000)
+            let { cl, inputs } = linkCtl()
+            let progs = trackProgress(cl)
+            let log = run(cl, { getToken: () => 'tok' })
+            await bound(log)
+            let sentArgs = (n) => inputs.slice(n).map((v) => v.__sysInputArgs__).filter((a) => Array.isArray(a) && a.length > 0)
+            let boom = genBoom(SECRET)
+            let cases = [
+                ...genUnreadables(SECRET).filter((u) => u.kind === 'has'),
+                { name: 'has-true-and-getOwnPropertyDescriptor-throws', value: new Proxy({}, { has: () => true, getOwnPropertyDescriptor: boom }) },
+                { name: 'has-true-and-deleteProperty-throws', value: new Proxy({}, { has: () => true, deleteProperty: boom }) },
+                { name: 'function-with-own-toStringTag-and-getOwnPropertyDescriptor-throws', value: new Proxy(Object.assign(function() {}, { [Symbol.toStringTag]: 'X' }), { getOwnPropertyDescriptor: boom }) },
+            ]
+            let nFun = 0
+            let nObj = 0
+            for (let u of cases) {
+                let n = inputs.length
+                await log.fapi.tabA.select({ id: 'a' }, u.value)
+                let a = sentArgs(n)
+                assert.ok(a.length === 1, u.name)
+                if (typeof u.value === 'function') {
+                    nFun++
+                    assert.ok(a[0].length === 1, `${u.name}: 函數類為進度回調, 不送`)
+                    assert.ok(progs[progs.length - 1] === u.value, `${u.name}: 交給execute之進度回調即末參數`)
+                }
+                else {
+                    nObj++
+                    assert.ok(a[0].length === 2 && a[0][1] === u.value, `${u.name}: 物件類為資料參數`)
+                }
+            }
+            assert.strict.equal(nFun > 0 && nObj > 0, true, `兩類皆有涵蓋(函數${nFun}、物件${nObj})`)
+        })
+
+        //回調: 建構時已驗為函數, 建構後才不可讀(已撤銷之函數Proxy)者, 呼叫時拋錯而走error事件(callHook之catch), 不被判型之false靜默略過
         it('建構後才不可讀之回調(已撤銷之函數Proxy): 呼叫時拋錯並發error事件, 不被靜默略過', async function() {
             this.timeout(60000)
             let { cl } = linkCtl()
@@ -424,7 +401,7 @@ describe('unit-unreadable', function() {
                 errs.push(e)
                 tr.onTrace({ type: 'error' })
             })
-            rv.revoke() //建構時已通過isfun檢查, 其後才撤銷
+            rv.revoke() //建構時已通過函數檢查, 其後才撤銷
             await tr.wait({ type: 'error' })
             assert.strict.equal(errs.length >= 1, true)
             assert.strict.equal(errs[0] instanceof TypeError && /revoked/.test(errs[0].message), true, String(errs[0]))
@@ -453,20 +430,11 @@ describe('unit-unreadable', function() {
 
     describe('設定站點之失敗通道不變(拋固定訊息之Error, 訊息不含值): 伺服端', function() {
 
+        //tryBuild, 建構失敗當下不得遺留interval(帳本R2: 於建構任何元件之前拋錯)
         let tryBuild = (opt) => {
-            let srv = null
-            let err = null
-            try {
-                srv = new WServWebdataServer(evem(), opt)
-            }
-            catch (e) {
-                err = e
-            }
-            if (srv) {
-                srv.clearBroadcast()
-                srv.clearSync()
-            }
-            return err
+            let r = buildTracked(() => new WServWebdataServer(evem(), opt))
+            assert.strict.equal(r.nLeft, 0, `建構失敗時遺留interval: ${r.err && r.err.message}`)
+            return r.err
         }
 
         let validBase = () => {
@@ -491,14 +459,18 @@ describe('unit-unreadable', function() {
 
         //各設定鍵×標籤不可讀之值: 皆於建構時以invalid opt.<鍵>拋錯, 不靜默改用預設(尤其methodsExec、sysFuncsPublic之預設較寬)
         it('設定鍵(頂層)為不可讀之值: 拋對應之invalid opt.*', function() {
-            //以isfun或isbol判定者(含has陷阱拋錯之值)
+            //函數站點(isFunUsable)
             let keysFn = [
                 ['genTag', 'invalid opt.genTag'],
                 ['getUserIdByToken', 'invalid opt.getUserIdByToken'],
                 ['operOrm', 'invalid opt.operOrm when useDbOrm=true'],
                 ['authorizeExec', 'invalid opt.authorizeExec when useDbOrm=true'],
+            ]
+            //以isbol判定者(含has陷阱拋錯之值)
+            let keysBool = [
                 ['useDbOrm', 'invalid opt.useDbOrm when opt.operOrm is given'],
             ]
+            let boolKinds = () => genUnreadables(SECRET).filter((u) => u.kind === 'tag' || u.kind === 'has')
             //以isestr、isobj、isarr判定者(標籤不可讀之值)
             let keysCt = [
                 ['fpTableTags', 'invalid opt.fpTableTags'],
@@ -509,7 +481,7 @@ describe('unit-unreadable', function() {
                 ['kpFunExt', 'invalid opt.kpFunExt'],
                 ['sysFuncsPublic', 'invalid opt.sysFuncsPublic'],
             ]
-            for (let [keys, kinds] of [[keysFn, fnKinds()], [keysCt, tagKinds()]]) {
+            for (let [keys, kinds] of [[keysFn, notFnKinds()], [keysBool, boolKinds()], [keysCt, tagKinds()]]) {
                 for (let [key, msg] of keys) {
                     for (let u of kinds) {
                         let err = tryBuild({ ...validBase(), [key]: u.value })
@@ -530,7 +502,7 @@ describe('unit-unreadable', function() {
             ]
             for (let [patch, msg] of cases) {
                 let key = Object.keys(patch)[0]
-                for (let u of (key === 'kpFunExt' ? fnKinds() : tagKinds())) {
+                for (let u of (key === 'kpFunExt' ? notFnKinds() : tagKinds())) {
                     let v = Array.isArray(patch[key]) ? [u.value] : { f1: u.value }
                     let err = tryBuild({ ...validBase(), [key]: v })
                     assert.strict.equal(err && err.message, msg, `${key} × ${u.name}`)
@@ -541,7 +513,7 @@ describe('unit-unreadable', function() {
 
         //useDbOrm為不可讀之值且未給其他資料通道設定: 同其他非布林(預設false, 資料通道關閉, 無表操作), 不開放任何函數
         it('useDbOrm為不可讀之值且未給資料通道設定: 同其他非布林視為false(資料通道關閉)', async function() {
-            for (let u of fnKinds()) {
+            for (let u of genUnreadables(SECRET).filter((v) => v.kind === 'tag' || v.kind === 'has')) {
                 let inst = evem()
                 let srv = new WServWebdataServer(inst, { fpTableTags: `${fdTmp}/tags-cfg2.json`, useDbOrm: u.value })
                 let pm = genPm()
@@ -583,20 +555,11 @@ describe('unit-unreadable', function() {
 
     describe('設定站點之失敗通道不變: 前端', function() {
 
+        //tryBuild, 建構失敗當下不得遺留輪詢之interval(帳本R12: 於建構任何元件之前拋錯); 中途失敗者仍清除, 使測試行程可結束
         let tryBuild = (cl, opt) => {
-            let c = null
-            let err = null
-            try {
-                c = new WServWebdataClient(cl, opt)
-            }
-            catch (e) {
-                err = e
-            }
-            if (c) {
-                c.clearBroadcast()
-                c.clearSync()
-            }
-            return err
+            let r = buildTracked(() => new WServWebdataClient(cl, opt))
+            assert.strict.equal(r.nLeft, 0, `建構失敗時遺留interval: ${r.err && r.err.message}`)
+            return r.err
         }
 
         let validBase = () => {
@@ -610,7 +573,7 @@ describe('unit-unreadable', function() {
         it('設定鍵為不可讀之值: 拋對應之invalid opt.*', function() {
             let keys = ['getToken', 'getServerMethods', 'recvData', 'getRefreshState', 'getRefreshTable', 'getBeforeUpdateTableTags', 'getAfterUpdateTableTags']
             for (let key of keys) {
-                for (let u of fnKinds()) {
+                for (let u of notFnKinds()) {
                     let err = tryBuild(linkCtl().cl, { ...validBase(), [key]: u.value })
                     assert.strict.equal(err && err.message, `invalid opt.${key}`, `${key} × ${u.name}`)
                     assert.strict.equal(noLeak(err), true, `${key} × ${u.name}`)
@@ -625,7 +588,7 @@ describe('unit-unreadable', function() {
             }
         })
 
-        it('通訊物件之emit、on、execute為不可讀之值: 拋對應訊息', function() {
+        it('通訊物件之on、execute為不可讀之值: 拋對應訊息', function() {
             for (let u of tagKinds()) {
                 let c1 = linkCtl().cl
                 c1.on = u.value

@@ -127,6 +127,7 @@ let client = new WServWebdataClient(instWConverClient, {
 
 ## Upgrade Notes
 使用端須配合之處：
+* **相依 `wsemi` 升為 `^1.9.96`(其 `isfun` 改以 `typeof` 判定)，一般用法不受影響、無須改碼**：函數類之設定(回調函數、通訊物件之方法、`kpOrm` 各表之 `on`、`kpFunExt` 之值等)仍不接受已撤銷或讀取即拋錯之 `Proxy` 與 async generator 函數(`async function*`)。僅下列少見值之處置改變：陷阱拋錯但可呼叫之函數 `Proxy`、帶自訂 `Symbol.toStringTag` 之函數改為接受；`$fapi` 末參數為 `has` 陷阱拋錯之物件者改作一般資料參數送出(原 reject)；`kpOrm` 為深層陷阱或原型鏈逾 1000 層者改為拋 `invalid opt.kpOrm when useDbOrm=true`。
 * **新選項 `onTrace`(前端與伺服端)，無破壞性變更**：選用，未給時行為不變；相依升為 `w-serv-broadcast ^1.1.14`、`w-sync-webdata ^1.1.10`、`wsemi ^1.9.30`，無須改設定。
 * **新選項 `logDetail`、`funLog`(前端與伺服端)，預設不輸出錯誤原文**：前端回調函數於停止後才拋錯時，`console.error` 原輸出 `(標籤, 錯誤本身)`，現預設只輸出 `(標籤, { hook, errType, errCode })`；需要原輸出者設 `logDetail: true`，或以 `funLog` 取得完整細節。事件、回傳值與 reject 內容不變；既有部署不必改設定。
 * **新選項 `sysFuncsPublic`，預設三者皆公開(與升級前行為相同，既有部署不必改設定)**：已發布之前端元件其輪詢不帶 token，預設收緊會使其即時同步失效、未登入頁(如 w-web-sso 登入頁)不可用；框架預設多為放行，使用方須自行設定。與舊前端元件(輪詢輸入恰為 `{ clientId }`)組合時，綁定、同步、輪詢皆正常，該輪詢不反查。

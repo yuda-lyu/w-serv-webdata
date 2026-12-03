@@ -1,6 +1,6 @@
 //unreadable, 「不可讀之值」輸入集: 已撤銷之Proxy、陷阱拋錯之Proxy、Symbol.toStringTag取值即拋錯之物件等
 //  供unit-unreadable與unit-diagmask共用, 同一集合只定義一次(帳本R20)
-//  背景: wsemi 1.9.69起判斷函數(isobj、iseobj、isarr、isestr、isfun、isbol、haskey)對此類值回false而不拋錯, 本套件依賴判定拋錯之站點改以src/probeReadable.mjs明確判定
+//  背景: wsemi 1.9.69起判斷函數(isobj、iseobj、isarr、isestr、isbol、haskey)對此類值回false而不拋錯, 1.9.96起isfun以typeof判定(函數類之已撤銷Proxy回true), 本套件須走失敗通道之站點改以wsemi之chkReadable與src/isFunUsable.mjs明確判定
 //  不由wsemi之test/tools/hostileValues.mjs取用: 該檔屬wsemi之測試輔助, 不在其對外介面內
 
 

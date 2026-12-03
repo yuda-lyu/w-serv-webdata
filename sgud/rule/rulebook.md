@@ -23,7 +23,8 @@
 | 生命週期(前端) | 停止呼叫{只 clearBroadcast、只 clearSync、兩者任意順序、重複} × 時機{首次輪詢成功前、openOnce 內、取函數清單在途、getServerMethods 內、取時間戳在途(成功／失敗)、select 在途(成功／失敗)、本套件請求於通訊物件內之階段(等待其 getToken、HTTP 在途、失敗後退避、於其 error 監聽器內重入、回應已到而續行未執行)、先於本套件註冊之使用端監聽(openOnce/broadcast/getData 等)內、停止後之推播、停止後使用端呼叫 updateTableTags 或 $fapi、停止後於同一通訊物件重建} × 輸出{本套件掛於通訊物件之監聽、各回調函數、本套件之 error、w-sync-webdata 之事件(含無 error 監聽者時之 console.error)、w-serv-broadcast 之事件、w-converhp 逐次 error 與重試訊息、停止後送出之本套件請求(含重試)、行程存活(停止至行程自然結束)、$fapi 之結算} | `src/WServWebdataClient.mjs` 之 isStopped、acSelf(R14);各下層之 clear 函數 |
 | 通訊物件之種類與本套件請求之身分(前端) | execute 支援 opt.signal(w-converhp ≥2.1.8)／不支援(w-converhp ≤2.1.7、w-converws、w-conversi 之 execute 只收 3 參數,第 4 參數被忽略);本套件請求之身分 `this === SELF`／使用端替換 getServerMethods 所給物件之函數(同步 select 不再被視為本套件之請求,R14 ⑧) | 各通訊物件 `src/*Client.mjs` 之 execute 簽名;`src/WServWebdataClient.mjs` 之 `SELF` |
 | find 輸入形狀(資料通道 select/delAll,R15) | 方法{select、delAll、其餘}×參數位置{`__sysInputArgs__` 之型別、args[0]=find、args[1..]多餘參數、授權函數所見之 input、operOrm 所收之 input}×形狀群{W 白名單內、N 非條件物件(null/陣列/字串/數字/布林/二進位)、O 頂層運算子鍵($where/$expr/$or…)、F 欄位層運算子($regex/$gt/$nin…)、V 值與鍵形狀及規模(`length`、Object.prototype 成員名、自有 `__proto__`、點號、超長字串、NUL、`$in` 邊界、重複混型)、P 協定與位置}×JSON 往返後可到達之型別(undefined/函數/Symbol 之鍵消失、Date→字串、NaN→null、二進位標記還原、自有 `__proto__` 鍵)×ORM 後端{lmdb、level、lowdb、mongodb、reladb、postgresql、mdb} | run02 審查之 87 案×5 後端實跑(`tmp/vin02/cases.mjs`、`tmp/vin02/out/`,暫存不入版控);下游實際用法:`git grep` w-web-perm/api/task 之資料通道設定(皆 `methodsExec:['select']`、授權函數不讀 input、客戶端只送無參數 `select()`) |
-| 不可讀之值(R20) | 值{已撤銷之 Proxy〔物件、函數、陣列〕、全陷阱拋錯之 Proxy、`Symbol.toStringTag` 取值拋錯之物件、`has` 陷阱拋錯之 Proxy〔物件、函數〕、可列舉鍵走訪拋錯之 Proxy〔ownKeys、getPrototypeOf、getOwnPropertyDescriptor〕}×站點{execute 之 func 與 input、getUserIdByToken 與 getToken 之回傳、輪詢關卡之輸入與 token、kpOrm、`$fapi` 之末參數、各設定鍵與元素、通訊物件}×去向{拒絕、拋固定訊息、最低權限之預設、不適用} | `test/tools/unreadable.mjs`;`git grep -nE "\b(isobj\|iseobj\|isarr\|isestr\|isfun\|isbol\|cstr\|haskey)\(" -- src` |
+| 不可讀之值(R20) | 值{已撤銷之 Proxy〔物件、函數、陣列〕、全陷阱拋錯之 Proxy、`Symbol.toStringTag` 取值拋錯之物件、`has` 陷阱拋錯之 Proxy〔物件、函數〕、可列舉鍵走訪拋錯之 Proxy〔ownKeys、getPrototypeOf、getOwnPropertyDescriptor〕}×站點{execute 之 func 與 input、getUserIdByToken 與 getToken 之回傳、輪詢關卡之輸入與 token、kpOrm、`$fapi` 之末參數、各設定鍵與元素、通訊物件}×去向{拒絕、拋固定訊息、最低權限之預設、不適用} | `test/tools/unreadable.mjs`;`git grep -nE "\b(isobj\|iseobj\|isarr\|isestr\|isbol\|cstr\|haskey\|chkReadable\|isFunUsable)\(" -- src` |
+| 函數之判定(R21) | 值{一般／箭頭／async／generator／class／bound／方法、帶偽標籤之真函數、函數之 Proxy〔可讀、has 陷阱拋錯〕、async generator 函數〔直接、bound、Proxy〕、已撤銷之函數 Proxy、全陷阱拋錯之函數 Proxy、第 2 次起讀標籤才拋錯者、非函數〔含偽造 Function 標籤之物件〕}×站點{前端 on／execute／removeListener／off、getToken、getServerMethods、recvData、四個回調、onTrace、`$fapi` 末參數、同步 select;伺服端 on／off、genTag、getUserIdByToken、operOrm、authorizeExec、kpFunExt 之值、onTrace、kpOrm 各表之 on 與 removeListener／off}×去向{接受、拋固定訊息、不轉交、作資料參數、reject、`kpExec[<表>].select is not a function`、不呼叫} | `git grep -n "isFunUsable" -- src`;`test/unit-isFunUsable.test.mjs` |
 | 其他 | 並發、前端參數個數、input 參照、error 事件 | — |
 
 ## 1. 規則
@@ -180,7 +181,7 @@
 
 ### R16 系統函數之身分關卡(sysFuncsPublic)
 
-- 依據:跨套件原則 `C:\opensrcOper\dspec\使用者身分驗證原則.md` §二2(getUserIdByToken 即驗證身分之步驟)、§二7(系統函數:只回公開資訊者可公開,會回資料或改變狀態者須身分);使用者 2026-10-23 裁示(函數名稱清單可公開,其餘框架函數應驗身分者一律 token);主控裁定 Q1(webdata-run01 原採①預設只公開 `[sys:getFuncList]`;**2026-10-24 改裁②:預設三者皆公開、嚴格設定由使用端顯式 `['[sys:getFuncList]']`**,理由:已發布之 w-web-perm/api/task/sso 前端建置檔用舊前端元件〔輪詢不帶 token〕,預設收緊會使其即時同步失效、sso 登入頁不可用;跨套件原則:框架預設多為放行,使用方須自行設定;見 decisions.tsv `webdata-run01-receipt`)、Q3(因無身分被拒時發 error 事件);審計 `C:\opensrcOper\dnow\20261023213314\agent-out\webdata-inv01-審計報告.md`.
+- 依據:跨套件原則 `主控跨套件規格〈使用者身分驗證原則〉` §二2(getUserIdByToken 即驗證身分之步驟)、§二7(系統函數:只回公開資訊者可公開,會回資料或改變狀態者須身分);使用者 2026-10-23 裁示(函數名稱清單可公開,其餘框架函數應驗身分者一律 token);主控裁定 Q1(webdata-run01 原採①預設只公開 `[sys:getFuncList]`;**2026-10-24 改裁②:預設三者皆公開、嚴格設定由使用端顯式 `['[sys:getFuncList]']`**,理由:已發布之 w-web-perm/api/task/sso 前端建置檔用舊前端元件〔輪詢不帶 token〕,預設收緊會使其即時同步失效、sso 登入頁不可用;跨套件原則:框架預設多為放行,使用方須自行設定;見 decisions.tsv `webdata-run01-receipt`)、Q3(因無身分被拒時發 error 事件);審計 `主控任務 20261023213314 之〈webdata-inv01-審計報告〉`.
 - 規則:
   - ①系統函數全集 `sysFuncs = ['[sys:getFuncList]', '[sys:getTableTags]', '[sys:polling]']`(Exec 模組常數;亦是 `sysFuncsPublic` 元素之合法集合,與 R5 ② 之保留前綴 `[sys:` 對應).
   - ②`opt.sysFuncsPublic`(**預設 `['[sys:getFuncList]', '[sys:polling]', '[sys:getTableTags]']`**,即升級前行為;建議使用端在前端改用帶 token 之元件後設為 `['[sys:getFuncList]']`):列於其中之系統函數,`getUserIdByToken` 得空字串亦放行;未列者須得非空字串 userId,否則回 `{state:'error', msg:'permission denied'}`(固定鍵、不回顯 token)、不執行,並發 error 事件 `{ msg:'permission denied', func }`(系統函數無使用端授權函數可記錄,error 事件為唯一觀察點).
@@ -211,7 +212,7 @@
 
 ### R18 診斷輸出與遮罩(依主控 dspec〈診斷輸出與遮罩〉;實作與規則帳本在 wsemi R-DIAG-01)
 
-- 依據:跨套件規格 `C:\opensrcOper\dspec\診斷輸出與遮罩.md`(D1 單一實作、D2 預設不輸出資料值、D3 對外錯誤值不含憑證、D4 永不拋錯且有界、D5 共用語料;裁定 Q1～Q4、P1～P9)與 wsemi `sgud/rule/rulebook_diag.md` R-DIAG-01(wsemi 1.9.31 起;帳本在 wsemi,**本套件不重述其內容,也不得另寫等價實作**).來由:Gitea issue #12(2026-10-28 webdata-run01,原各套件自寫 `src/getDiag.mjs`)→ 排程第 161 項抽成 wsemi 共用(本套件 2026-10-29 mig-webdata 遷移,舊自寫 `getOptLog`／`getDiag`／`getBriefErr`／`cpDetail`／`maskStr`／`swallow` 全刪,`genTokenBook` 留本套件).
+- 依據:跨套件規格 `主控跨套件規格〈診斷輸出與遮罩〉`(D1 單一實作、D2 預設不輸出資料值、D3 對外錯誤值不含憑證、D4 永不拋錯且有界、D5 共用語料;裁定 Q1～Q4、P1～P9)與 wsemi `sgud/rule/rulebook_diag.md` R-DIAG-01(wsemi 1.9.31 起;帳本在 wsemi,**本套件不重述其內容,也不得另寫等價實作**).來由:Gitea issue #12(2026-10-28 webdata-run01,原各套件自寫 `src/getDiag.mjs`)→ 排程第 161 項抽成 wsemi 共用(本套件 2026-10-29 mig-webdata 遷移,舊自寫 `getOptLog`／`getDiag`／`getBriefErr`／`cpDetail`／`maskStr`／`swallow` 全刪,`genTokenBook` 留本套件).
 - 規則(本套件須做到的,細則以 wsemi 為準):
   - ①診斷輸出一律經 wsemi `getDiag` 之實例(`src/genDiag.mjs` 的 `genDiag(optLog, book)`);src 內不直接呼叫 console(`unit-diaglog`〈盤點〉自動檢查),不得另寫遮罩或摘要.
   - ②本套件只宣告:`secrets`=token 簿(`book.secrets()`,即 `getDiagSecrets({ values })`,近期 128 個＋進行中請求之 token)、`safeKeys: ['hook']`;不宣告 `codes`／`types`／`nested`／`patterns`／`paths`(無儲存路徑與帳號).
@@ -259,11 +260,11 @@
 - 範圍外(下層,見 README〈Diagnostic output〉):w-serv-broadcast 輪詢 `getToken` 失敗之 `{ msg:'[sys:polling] error', err }` 事件之 `err`、無 `error` 監聽者時之 `console.error`;wsemi `evEmit` 監聽器拋錯之 `console.error`.
 - 測試:`test/unit-diaglog.test.mjs`(接線:選項檢核、預設摘要、funLog、logDetail、事件契約、伺服端固定文字、`genTokenBook` 含 `hold`／`secrets`、盤點)、`test/unit-diagmask.test.mjs`(對外錯誤值之站點:前端 7 條〔含 select 被替換、固定詞彙原樣、X54〕、伺服端 9 條〔含 X62、execFun 收尾、建構失敗、輪詢、固定詞彙、X54、Exec 直接建構〕)、`test/unit-diagcorpus.test.mjs`(共用語料 `wsemi/src/_diagCases.mjs` 之適用子集,14 案,不適用者與理由見檔頭)、`test/api-diaglog.test.mjs`(真 HTTP,埠 9008~9011,第 4 條 X62 經 `WConverhpClient` 取回原始回覆)。
 - 測試要點:敏感值用 `util.inspect({ showHidden: true, customInspect: false })` 完整傾印比對;形態類案不在本套件重寫(先入 wsemi 語料再修實作);站點接線案須「修前紅(舊版原樣交出外來值)、修後綠」並過變異(漏包一個站點、誤包固定詞彙、`hold` 改 `note`、`maskResult` 不遮).
-- 修前紅與變異:見 `C:\opensrcOper\dnow\20261029002013\agent-out\mig-webdata-修正報告.md`.
+- 修前紅與變異:見 `主控任務 20261029002013 之〈mig-webdata-修正報告〉`.
 
 ### R19 計時器相關之測試以事件同步(觀察回調 `opt.onTrace`),不以等待毫秒
 
-- 依據:主控制式規格 `C:\opensrcOper\dspec\計時器相關函數之觀察回調與測試.md`(P1～P7)與全域技能 role-coder-for-test §8／`references/timer-tests.md`;本套件 2026-10-29 tm-servwebdata.本條只摘要,細則以規格與技能為準.
+- 依據:主控制式規格 `主控跨套件規格〈計時器相關函數之觀察回調與測試〉`(P1～P7)與全域技能 role-coder-for-test §8／`references/timer-tests.md`;本套件 2026-10-29 tm-servwebdata.本條只摘要,細則以規格與技能為準.
 - 規則:
   - ①本套件自身**無計時器**,不自造事件:前端 `WServWebdataClient` 與伺服端 `WServWebdataServer` 各有選用之 `opt.onTrace`(非函數時忽略),**原樣轉交**所包之 w-serv-broadcast 前端／伺服端之 `opt.onTrace`(1.1.14 起),事件不增不減,事件定義(type、欄位、時機)單一擁有者為 w-serv-broadcast(兩端 JSDoc),本套件 JSDoc 與 README〈Observation callback (onTrace)〉列舉並指回;**不轉交** w-sync-webdata 之 `onTrace`(`queued`／`flush`／`timeout`／`delayStart`／`delayEnd`).
   - ②測試以「等第 N 個事件」同步:`test/tools/tracer.mjs`(`genTracer`:`wait(cond, n, from)`、`until(fn)`、`count`、`mark`;防懸置上限用模組載入時保存之真實計時器,只防懸置)、`flush()`(讓出一個 macrotask)、`drain(n)`(否定斷言前,在最後一個肯定事件之後讓微任務鏈與 n 層「1ms 脫勾派發」跑完:同為 1ms 之計時器依建立順序觸發,其後建立者必晚於已排定者,與負載無關).
@@ -274,43 +275,74 @@
   - ⑦(d)類(效能時限):`api-clientStop` 原斷言「停止至子行程自然結束 `exitDelay < 500ms`」(牆鐘門檻,負載下誤失敗),依規格 P6 改量結構:子行程於目標請求交給通訊物件後的微任務內停止(取代 `setTimeout(stop, 50)`),停止後一個 macrotask 時在途請求數須為 0(`inFlightAfterFlush`,缺陷版之未中止請求仍在伺服端延遲 3 秒中),再讓兩層 1ms 計時器跑完並讓出一個 macrotask 後 `process.getActiveResourcesInfo()` 不得殘留 `Timeout`(`activeAfterDrain`;殘留者行程無法立即結束),另保留「無看門狗＝自然結束」;`exitDelay` 仍記錄但不作斷言.伺服器就緒改等 `ready`.
 - 單一擁有者:`src/WServWebdataClient.mjs`、`src/WServWebdataServer.mjs`(各一處轉交);測試工具 `test/tools/tracer.mjs`、`test/tools/clientHarness.mjs`;負載執行器 `test/tools/loadTrial.mjs`、`test/tools/loadPreload.mjs`(複製自 w-serv-broadcast,加 `exitLagMs`:報告寫出至行程自行結束之間隔,測完不自行結束者不以 `--exit` 掩蓋).
 - 盤點指令:`git grep -n "sleep(\|setTimeout(" -- test`(測試內剩餘之等待,逐一歸類:測試替身之延遲、否定觀察窗、時間即規格);`git grep -n "onTrace" -- src`(src 應只有兩處轉交與 JSDoc).
-- 測試:見上;變異與負載試驗見 `C:\opensrcOper\dnow\20261029050859\agent-out\tm-servwebdata-修正報告.md`.
+- 測試:見上;變異與負載試驗見 `主控任務 20261029050859 之〈tm-servwebdata-修正報告〉`.
 
-### R20 不可讀之值與判斷函數之連動(wsemi 1.9.69 起判斷函數對不可讀之值回 false 而不拋錯)
+### R20 不可讀之值與判斷函數之連動(wsemi 1.9.69 起判斷函數對不可讀之值回 false 而不拋錯;1.9.96 起 isfun 以 typeof 判定)
 
-- 依據:wsemi 1.9.69(排程第 492 項第 8 批,wsemi 帳本 `sgud/rule/rulebook_judge_nothrow.md` R-JUDGE-NOTHROW-01:`is*` 對任何輸入不拋錯,型別無法判定回 `false`;`haskey` 之 `in` 判斷拋錯回 `false`;`iseobj` 之可列舉鍵走訪拋錯回 `false`;`cstr` 對函數類之已撤銷或全陷阱拋錯之 Proxy 回 `''`,其餘不可讀者仍拋)與 dspec〈輸入參數之檢測機制〉§5.3 C2;來由為連動之跟跑(`unit-diagmask` 之 Proxy 案轉紅,2026-11-19 swd492i).「不可讀之值」指已撤銷之 Proxy、陷阱拋錯之 Proxy、`Symbol.toStringTag` 取值即拋錯之物件.
+- 依據:wsemi 1.9.69(排程第 492 項第 8 批,wsemi 帳本 `sgud/rule/rulebook_judge_nothrow.md` R-JUDGE-NOTHROW-01:`is*` 對任何輸入不拋錯,型別無法判定回 `false`;`haskey` 之 `in` 判斷拋錯回 `false`;`iseobj` 之可列舉鍵走訪拋錯回 `false`;`cstr` 對函數類之已撤銷或全陷阱拋錯之 Proxy 回 `''`,其餘不可讀者仍拋)與 dspec〈輸入參數之檢測機制〉§5.3 C2;來由為連動之跟跑(`unit-diagmask` 之 Proxy 案轉紅,2026-11-19 swd492i).2026-12-03 wd844(排程第 844 項):wsemi 1.9.96 之 `isfun` 改為 `typeof v === 'function'`(第 836 項),不讀標籤、不觸發陷阱,**已撤銷之函數 Proxy 與 async generator 函數由 `false` 變 `true`**;依 dspec〈輸入參數之檢測機制〉§3.6 F1、§4 V11「讀取拋錯即無效」處置(函數之判定見 R21).「不可讀之值」指已撤銷之 Proxy、陷阱拋錯之 Proxy、`Symbol.toStringTag` 取值即拋錯之物件.
 - 規則:
-  - ①本套件**不倚賴判斷函數之拋錯與否成立防線**:凡「不可讀之值須走失敗通道(拒絕或拋錯)」者,於站點以 `src/probeReadable.mjs`(單一擁有者,不另寫等價實作)明確判定——只觸碰型別標籤、指定鍵之 `in`(`opt.hasKeys`)、可列舉鍵之走訪(`opt.ownKeys`),不呼叫值之方法、不讀資料屬性與存取器;不可讀者依該站點**原失敗通道**回固定訊息(不帶值).
-  - ②其餘站點判斷函數之 `false` 本即走既定之失敗(拋 `invalid opt.*` 等固定訊息)或預設(非字串→空字串、非布林→false、非函數之 `onTrace`→不轉交)通道,不另加探針,逐站點見下表(判準:修後之去向是否仍是**最低權限或拒絕**).
+  - ①本套件**不倚賴判斷函數之拋錯或回 false 成立防線**:凡「不可讀之值須走失敗通道(拒絕或拋錯)」者,於站點以 wsemi `chkReadable`(可讀性探針之單一擁有者,不另寫等價實作;函數站點經 `src/isFunUsable.mjs`,R21)明確判定;不可讀者依該站點**原失敗通道**回固定訊息(不帶值).本套件原自寫之 `src/probeReadable.mjs` 已刪(2026-12-03,wsemi `chkReadable` 涵蓋其用途;不留相容層,原則 14).
+  - ②其餘站點判斷函數之 `false` 本即走既定之失敗(拋 `invalid opt.*` 等固定訊息)或預設(非字串→空字串、非布林→false)通道,不另加探針,逐站點見下表(判準:修後之去向是否仍是**最低權限或拒絕**).
   - ③不可讀之 `execute` 輸入(`func` 或 `input`)於鍵檢查即被判無效,回固定詞彙 `invalid func`／`invalid token`(不遮罩、不含陷阱訊息、不發 error 事件,同其他無效 token),屬較早之拒絕;execFun 收尾之 catch 與函數呼叫之 catch 仍可由其他輸入觸發(鍵取值拋錯之 Proxy、`__sysInputArgs__` 取值拋錯之存取器、參數展開拋錯之迭代器),其遮罩斷言(`password=***`、`postgres://***@…`)不變(`unit-diagmask`).
-  - ④探針與 w-converhp 之 `probeReadable` 之別:該檔深探序列化會走到之全部物件;本檔只淺探,因本套件之判定點只讀型別標籤、指定鍵、可列舉鍵與函數判型.wsemi `isfun` 即 lodash `isFunction` 之 try 包裝,其讀取不只型別標籤:`Symbol.toStringTag` 之 `in` 為 true 時另讀自有性(`getOwnPropertyDescriptor` 陷阱)並暫時改寫該鍵(`set`、`deleteProperty` 陷阱),故前端末參數之探針用 `asFun: true`(直接呼叫同一個 `isFunction`,不另仿其讀取集合;複審以 `has` 回 true 且 `getOwnPropertyDescriptor` 或 `deleteProperty` 拋錯之 Proxy 實證只探 `Symbol.toStringTag` 之 `in` 不足);標籤可讀而僅可列舉鍵走訪拋錯者(`ownKeys` 等陷阱)`isfun` 修前亦不拋,不在該站點之範圍.
-  - ⑤探針之讀取條件須與其所守護之判斷函數相同:`kpOrm` 之可列舉鍵走訪只在有同步表名時才做(`checkSyncOpt` 於無同步表名時不讀 kpOrm,修前不拋),不對未使用之 kpOrm 多拋錯;`callHook` 以 `isGiven` 而非 `isfun` 判未給(建構時已驗為函數,建構後才不可讀者經呼叫拋錯走 `emitError`,不被 `isfun` 之 false 靜默略過).
-- 站點全集(2026-11-19,`git grep -nE "\b(isobj|iseobj|isarr|isestr|isfun|isbol|cstr|haskey)\(" -- src` 共 60 行,下表逐站點歸類;行號為 swd492i 後):
+  - ④各站點之 `chkReadable` 讀取範圍須與其所守護之判斷同源:函數與 `$fapi` 末參數用預設(只讀型別標籤);輪詢關卡 `has: ['__sysToken__']`(同 `haskey`);`kpOrm` `ownKeys: true`(自有鍵與原型鏈描述子,為 `iseobj` 之 for...in 之超集).不用 `fun: true`(其供仍以標籤判函數型者;`isfun` 已不讀).改用 `chkReadable` 前後對拍(62 案:11 種敵意值＋20 種一般值×`has`／`ownKeys`):僅 1 差——「第 2 個鍵起之 `getOwnPropertyDescriptor` 陷阱才拋」之 Proxy 由可讀變不可讀(較嚴).另一差(外審提出、實測屬實):原型鏈超過 1000 層之 `kpOrm`,`chkReadable` 視為不可讀(`keys are unreadable`)而拒收,原探針可讀(屬 `chkReadable` 之上限,不另處理).
+  - ⑤讀取條件須與判斷函數相同:`kpOrm` 之鍵走訪只在有同步表名時才做(`checkSyncOpt` 於無同步表名時不讀 kpOrm),不對未使用之 kpOrm 多拋錯;`callHook` 以 `isGiven` 而非判型判未給(建構時已驗為函數,建構後才不可讀者經呼叫拋錯走 `emitError`,不被判型之 `false` 靜默略過).
+- 站點全集(2026-12-03,`git grep -nE "\b(isobj|iseobj|isarr|isestr|isbol|cstr|haskey|chkReadable|isFunUsable)\(" -- src`,另 `src/isFunUsable.mjs` 內之 `isfun` 1 處;行號為 wd844 後):
 
-| # | 站點(檔:行) | 判定之值(來源) | 修前(1.9.68) | 修後之去向 | 處置 | 測試(`unit-unreadable` 除註明) |
-|---|---|---|---|---|---|---|
-| 1 | Exec:345 `isestr(func)` | func(遠端) | 拋→execFun 收尾 catch(遮罩之 msg＋error 事件) | `invalid func`(固定詞彙) | 刻意不套(較早之拒絕,無洩漏) | `unit-diagmask`〈不可讀之輸入〉 |
-| 2 | Exec:363 `haskey(input,'__sysToken__')`、:371 同鍵之第二檢 | input(遠端) | 拋→同上 | `invalid token`／(:371 於 :363 通過後同一值,無獨立觸發) | 刻意不套(同上) | `unit-diagmask`〈不可讀之輸入〉 |
-| 3 | Exec:367 `cstr(input.__sysToken__)`、genPollingGate:56 | token(遠端) | 拋 | 函數類 Proxy→`''`(空 token,同一般函數);其餘仍拋(Exec→execFun catch;關卡→reject) | 刻意不套(空 token 為既有語意,身分由 getUserIdByToken 決定) | 〈__sysToken__為標籤不可讀之值〉(關卡) |
-| 4 | Exec:399、genPollingGate:67 `isestr(userId)` | getUserIdByToken 之回傳(使用端回調) | 拋→execFun catch／關卡 reject | `''`(無身分,同其他非字串;JSDoc 第 11 點);`await` 時讀 `then` 即拋者(已撤銷、get 陷阱拋錯)於 await 處即走拒絕通道,與 wsemi 無關 | 刻意不套(最低權限:表操作之 authorizeExec 收空字串,非公開系統函數 `permission denied`) | 〈getUserIdByToken回傳不可讀之值〉 |
-| 5 | Exec:294 `isobj(r)`(maskResult) | r 為 `pm2resolve` 自造之 `{state,msg}` | — | 恆可讀;msg 之不可讀由 `diag.mask`(永不拋)處理 | 不適用 | — |
-| 6 | Exec:98/101、117、160、174(`isfun`)、126/130、145/149(`isarr`/`isestr`)、167/170(`isobj`)、188(`isarr`)、268(`iseobj`);Server:41/44、50/53、110/114;Sync:40、52、78;Client:193、196、199、205、230、236、244、532、544 | 設定與使用端提供之函數、容器、元件 | 拋原生錯誤 | 拋固定訊息之 `invalid opt.*` 等(有給卻無效,不靜默改用預設:`methodsExec`、`sysFuncsPublic` 之預設較寬) | 已套(失敗通道仍為拋錯或 reject,訊息不帶值) | 〈設定站點之失敗通道不變〉(伺服端、前端) |
-| 7 | Exec:109、Server:61 `isbol(useDbOrm)` | useDbOrm | 拋 | false→預設 `false`(資料通道關閉;同其他非布林,R3;另給資料通道設定時拋 `invalid opt.useDbOrm when opt.<鍵> is given`) | 刻意不套(最低權限) | 〈useDbOrm為不可讀之值〉 |
-| 8 | Server:510 `iseobj(instWConverServer)` | 通訊物件(使用端) | 拋 | 固定文字提示後改建 evem(既有行為:非有效物件,R2);`in` 判斷拋錯者通過此檢查而於 :515 拋 `not an EventEmitter` | 刻意不套(R2) | 〈instWConverServer為不可讀之值〉 |
-| 9 | Server:104 `isobj(kpOrm)`,Sync:29 `iseobj(kpOrm)` | kpOrm(使用端) | 拋 | 標籤不可讀者仍於 :105 拋;**走訪可列舉鍵即拋者(`ownKeys`、`getPrototypeOf`、`getOwnPropertyDescriptor` 陷阱)isobj 為 true、iseobj 為 false→當成空物件靜默不同步(有給卻無效之設定被吞)**;無同步表名時 Sync:23 先回 false,不讀 kpOrm(修前不拋,不變) | **失效→已修**:有同步表名時 `probeReadable(kpOrm, { ownKeys: true })`(:139,置於 parseExecOpt 之後、checkSyncOpt 之前,錯誤先後同修前),不可讀者拋 `invalid opt.kpOrm when useDbOrm=true`(原失敗通道:建構時拋錯);無同步表名者不探、不拋 | 〈kpOrm〉4 條 |
-| 10 | genPollingGate:55 `haskey(input,'__sysToken__')` | 關卡輸入(w-serv-broadcast 交入之深複製快照) | 拋→關卡 reject | **false→當成未帶鍵之舊前端,公開(預設)時以空身分放行並綁定 clientId→`''`** | **失效→已修**:`probeReadable(input, { hasKeys: ['__sysToken__'] })`(:51),不可讀者 reject `invalid input: must be a readable object`,不反查、不綁定(原失敗通道:reject) | 〈輪詢身分關卡〉3 條 |
-| 11 | Client:352 `isfun(argLast)` | `$fapi` 呼叫之末參數(使用端) | 拋→呼叫 reject | **false→當成一般資料參數,取得 token 後送出(已撤銷之函數 Proxy 經 JSON 成為 `null`)** | **失效→已修**:`probeReadable(argLast, { asFun: true })`(:348),不可讀者 reject `invalid args[<i>]: must be a readable value`,不呼叫 getToken、不送請求(原失敗通道:呼叫之 reject) | 〈前端$fapi〉4 條 |
-| 12 | Client:382 `isestr(token)` | getToken 之回傳(使用端) | 拋→呼叫 reject | `''`(空 token,同其他非字串;JSDoc 註「避免傳輸時欄位消失」),伺服端為權威 | 刻意不套 | 〈getToken回傳不可讀之值〉 |
-| 13 | Client:299、Server:541 `isfun(onTrace)` | onTrace(使用端) | 拋 | 非函數→不轉交(R19 ①,既有設計) | 刻意不套 | — |
-| 14 | Client:264 `callHook` 之 `fn`(原 `!isfun(fn)`) | 使用端回調(建構時已驗為函數;建構後才撤銷者) | 拋(於 callHook 之 try 外,自事件派發處拋出) | **false→靜默略過(使用端不再收到資料或通知,亦無任何錯誤)** | **失效→已修**:改以 `!isGiven(fn)` 判未給,有給者呼叫時拋錯經 try 走 `emitError`(複審發現) | 〈建構後才不可讀之回調〉 |
-| 14b | Exec:277、286、314;Sync:63 | WServWebdataServer 交入之內部選項 | — | 無不可讀之來源 | 不適用 | — |
-| 15 | Client:208、Server:44/53、Exec:101、170 等「未給時之預設」分支 | 已於 #6 先拋錯者之餘 | — | 只在未給時到達 | 不適用 | — |
-| 16 | Client:362 `ispm(token)` | getToken 之回傳 | 不拋(wsemi 自帶 try) | 同修前 | 不適用 | — |
-| 17 | pickTables:11 `isestr(value)`;removeListeners:14/17 `isfun` | 本套件自有之時間戳簿;掛於外部事件物件之監聽移除(try 內吞錯) | — | 結果相同(濾除／略過) | 不適用 | — |
+| # | 站點(檔:行) | 判定之值(來源) | 不可讀時之去向 | 處置 | 測試(`unit-unreadable` 除註明) |
+|---|---|---|---|---|---|
+| 1 | Exec:345 `isestr(func)` | func(遠端) | `invalid func`(固定詞彙) | 刻意不套(較早之拒絕,無洩漏) | `unit-diagmask`〈不可讀之輸入〉 |
+| 2 | Exec:363 `haskey(input,'__sysToken__')`、:371 同鍵之第二檢 | input(遠端) | `invalid token`(:371 於 :363 通過後同一值,無獨立觸發) | 刻意不套(同上) | `unit-diagmask`〈不可讀之輸入〉 |
+| 3 | Exec:367 `cstr(input.__sysToken__)`、genPollingGate:56 | token(遠端) | 函數類 Proxy→`''`(空 token);其餘仍拋(Exec→execFun catch;關卡→reject) | 刻意不套(空 token 為既有語意,身分由 getUserIdByToken 決定) | 〈__sysToken__為標籤不可讀之值〉(關卡) |
+| 4 | Exec:399、genPollingGate:67 `isestr(userId)` | getUserIdByToken 之回傳(使用端回調) | `''`(無身分;JSDoc 第 11 點);`await` 時讀 `then` 即拋者於 await 處即走拒絕通道 | 刻意不套(最低權限) | 〈getUserIdByToken回傳不可讀之值〉 |
+| 5 | Exec:294 `isobj(r)`(maskResult) | r 為 `pm2resolve` 自造之 `{state,msg}` | 恆可讀;msg 之不可讀由 `diag.mask`(永不拋)處理 | 不適用 | — |
+| 6 | 容器與元素:Exec:126、145(`isarr`)、167／170(`isobj`)、188(`isarr`)、268(`iseobj`);Server:41、110(`isestr`／`isarr`)等;Sync:52;Client:195(`iseobj`) | 設定之容器與元件 | 拋固定訊息之 `invalid opt.*` 等(有給卻無效,不靜默改用預設) | 已套 | 〈設定站點之失敗通道不變〉(伺服端、前端) |
+| 7 | Exec:109、Server:61 `isbol(useDbOrm)` | useDbOrm | `false`→預設 `false`(資料通道關閉,R3;另給資料通道設定時拋 `invalid opt.useDbOrm when opt.<鍵> is given`) | 刻意不套(最低權限) | 〈useDbOrm為不可讀之值〉 |
+| 8 | Server:511 `iseobj(instWConverServer)` | 通訊物件(使用端) | 固定文字提示後改建 evem(R2);`in` 判斷拋錯者通過此檢查而於 :516 拋 `not an EventEmitter` | 刻意不套(R2) | 〈instWConverServer為不可讀之值〉 |
+| 9 | Server:139 `chkReadable(kpOrm, { ownKeys: true })`,其前 Server:104 `isobj`、Sync:29 `iseobj` | kpOrm(使用端) | 標籤不可讀者於 :105 拋;鍵走訪拋錯者(`iseobj` 回 false 而會當空物件靜默不同步)於 :139 拋 `invalid opt.kpOrm when useDbOrm=true`(只在有同步表名時) | 已套 | 〈kpOrm〉4 條 |
+| 10 | genPollingGate:51 `chkReadable(input, { has: ['__sysToken__'] })` | 關卡輸入(w-serv-broadcast 交入之深複製快照) | reject `invalid input: must be a readable object`,不反查、不綁定(否則被當成未帶鍵之舊前端以空身分放行) | 已套 | 〈輪詢身分關卡〉3 條 |
+| 11 | Client:350 `chkReadable(argLast)`、:355 `isFunUsable` | `$fapi` 呼叫之末參數(使用端) | 不可讀者 reject `invalid args[<i>]: must be a readable value`,不呼叫 getToken、不送請求;可讀者依 R21 | 已套 | 〈前端$fapi〉末參數 3 條;`unit-isFunUsable`〈前端$fapi之末參數〉 |
+| 12 | Client:385 `isestr(token)` | getToken 之回傳(使用端) | `''`(空 token),伺服端為權威 | 刻意不套 | 〈getToken回傳不可讀之值〉 |
+| 13 | 函數站點(R21 站點表) | 回調函數、事件物件之方法、擴充函數 | 同非函數:拋固定訊息／不轉交／略過 | 已套 | `unit-isFunUsable`;〈設定站點之失敗通道不變〉 |
+| 14 | Client:266 `callHook` 之 `fn` | 使用端回調(建構時已驗為函數;建構後才撤銷者) | 呼叫時拋錯經 try 走 `emitError`(以 `!isGiven(fn)` 判未給) | 已套 | 〈建構後才不可讀之回調〉 |
+| 15 | Client:365 `ispm(token)` | getToken 之回傳 | 不拋(wsemi 自帶 try) | 不適用 | — |
+| 16 | pickTables:11 `isestr(value)` | 本套件自有之時間戳簿 | 濾除 | 不適用 | — |
 
-- 盤點指令:`git grep -nE "\b(isobj|iseobj|isarr|isestr|isfun|isbol|cstr|haskey)\(" -- src`(逐行對上表);`git grep -n "probeReadable" -- src`(探針之使用站點:Server 1、genPollingGate 1、Client 1,各帶註解指向 R20).wsemi 升版時以 `test/tools/unreadable.mjs` 之 11 種值重跑 `unit-unreadable`(含「基準設定可建構」對照案與設定站點矩陣),轉紅者即行為改變之站點.
-- 測試:`test/unit-unreadable.test.mjs`(25 條,同檔內含探針單元 3、資料通道 1、輪詢關卡 3、kpOrm 4、前端 4、設定站點伺服端 6／前端 4)、`test/unit-diagmask.test.mjs`(改寫 1 條〔execFun 收尾與函數呼叫之 catch,改以仍可觸發之輸入〕、新增 1 條〔不可讀之輸入走 invalid token／invalid func 且無洩漏〕);敵意值集 `test/tools/unreadable.mjs`(11 種:標籤不可讀 6、`has` 陷阱拋錯 2、可列舉鍵走訪拋錯 3).
-- 已知限制:①探針只讀型別標籤、指定鍵之 `in`、可列舉鍵之走訪與函數判型,不展開值之內容(巢狀值之不可讀由下游序列化器負責);探針與其後之判斷函數各讀一次,非原子——對「第 N 次讀取才拋錯」之有狀態 Proxy 不保證(複審以第 2 次起拋錯之 `ownKeys`／`has` 陷阱實證:kpOrm 靜默不同步、關卡把帶 `__sysToken__` 之輸入當成舊前端以空身分放行〔降為匿名,非升權〕;輪詢關卡之輸入為 w-serv-broadcast 交入之深複製快照,遠端不可能構造,kpOrm 與末參數為使用端自身之值,取捨同 L24 ⑦ 之敵意構造);②`unit-unreadable` 之敵意值為本套件自有一份,不取用 wsemi 之 `test/tools/hostileValues.mjs`(屬其測試輔助,不在對外介面);③已撤銷之 Proxy 無從於 `execute` 輸入中真實出現(通訊層以 JSON 解析),本規則為防禦縱深.
+- 盤點指令:上列 `git grep`(逐行對上表);`git grep -n "chkReadable" -- src`(Server 1、genPollingGate 1、Client 1,另 `isFunUsable` 內 1).wsemi 升版時以 `test/tools/unreadable.mjs` 之 11 種值重跑 `unit-unreadable`、`unit-isFunUsable`,轉紅者即行為改變之站點.
+- 測試:`test/unit-unreadable.test.mjs`(23 條:資料通道 1、輪詢關卡 3、kpOrm 4、前端 5、設定站點伺服端 6／前端 4;建構案經 `test/tools/buildTracked.mjs` 斷言建構失敗時不遺留 interval 並清除)、`test/unit-diagmask.test.mjs`(改寫 1、新增 1,同前);敵意值集 `test/tools/unreadable.mjs`(11 種:標籤不可讀 6、`has` 陷阱拋錯 2、可列舉鍵走訪拋錯 3).
+- 已知限制:①可讀性探針只讀型別標籤、指定鍵之 `in`、鍵之走訪,不展開值之內容(巢狀值之不可讀由下游序列化器負責);探針與其後之判斷函數各讀一次,非原子——對「第 N 次讀取才拋錯」之有狀態 Proxy 不保證(kpOrm 靜默不同步、關卡把帶 `__sysToken__` 之輸入當成舊前端以空身分放行〔降為匿名,非升權〕;輪詢關卡之輸入為 w-serv-broadcast 交入之深複製快照,遠端不可能構造,kpOrm 與末參數為使用端自身之值,取捨同 L24 ⑦);②`unit-unreadable` 之敵意值為本套件自有一份,不取用 wsemi 之 `test/tools/hostileValues.mjs`;③已撤銷之 Proxy 無從於 `execute` 輸入中真實出現(通訊層以 JSON 解析),本規則為防禦縱深;④輪詢關卡於探針之前先讀 `input.clientId`,`get` 陷阱一律拋錯之輸入拋出陷阱原錯誤而非固定訊息(仍為 reject、不反查;修前同;輸入為深複製快照,實務不可達).
+
+### R21 函數之判定(`src/isFunUsable.mjs`):可讀、為函數、非 async generator 函數
+
+- 依據:2026-12-03 wd844(排程第 844 項);wsemi 1.9.96 `isfun` 改 `typeof`;dspec〈輸入參數之檢測機制〉§3.6 F1(函數為 `typeof v === 'function'`)、§4 V11(讀取拋錯即無效)、§5.2 之「較嚴之 fail-closed 判準須於帳本載明理由並以行為案釘住」(同 §3.6 O1 例外②之作法).
+- 規則:
+  - ①本套件對外來函數之判定一律經 `isFunUsable`(單一擁有者),src 內其他檔不直接呼叫 `isfun`:`chkReadable(v) === ''`、`isfun(v)`、內部標籤非 `[object AsyncGeneratorFunction]` 三者皆成立.
+  - ②**不可讀者視同非函數**:已撤銷之 Proxy、讀取標籤即拋錯之函數 Proxy.只靠 `isfun` 時它通過設定檢查,於建構途中(w-serv-broadcast 前端已啟動輪詢 interval 之後,呼叫通訊物件之 `on` 時)才拋錯,呼叫端拿不到實體、無從停止——即 1.9.96 下測試行程不結束之成因.
+  - ③**async generator 函數(含 bound 與其 Proxy)視同非函數**(本套件之較嚴判準,F1 為 `typeof`):呼叫它只回傳產生器物件而不執行函數本體,本套件之函數皆呼叫後取其作用或回傳值——接受則 `recvData` 之資料、回調之通知靜默遺失,`getUserIdByToken` 靜默變匿名(牴觸「有給卻無效者拋錯,不靜默忽略」);同 wsemi 1.9.95 以前之公開行為.**同步 generator 函數(`function*`)同樣不執行本體,但修前即接受(標籤判型為 true),本輪不改**(與 `isfun` 變更無關).
+  - ④**以 `typeof` 判定為函數而可讀者一律接受**:函數之 Proxy(含 `has` 等陷阱拋錯而可呼叫者)、帶偽標籤之真函數(1.9.95 以前由 lodash 判為非函數而拒收).
+  - ⑤`$fapi` 末參數:不可讀者 reject(R20);可用之函數為進度回調;async generator 函數同其他值作資料參數送出(修前同).
+- 理由:②③如上;④依 F1 與 wsemi 之判型定義,不為保住舊拒收範圍而以 `chkReadable(v, { fun: true })` 仿舊讀取(不留相容層,原則 14).
+- 單一擁有者:`src/isFunUsable.mjs`.
+- 盤點:`git grep -n "isFunUsable(" -- src`;`git grep -nE "\bisfun\(" -- src`(只應在 `src/isFunUsable.mjs`);`git grep -nE "typeof [^ ]+ (===|!==) 'function'" -- src`(`genDiag` 之 funLog、Client 之 AbortController 與 `funcPath` 之走訪,非本規則站點).
+- 站點(全部已套,2026-12-03 行號):
+
+| 檔:行 | 值 | 不可用時 |
+|---|---|---|
+| Client:198 | instWConverClient 之 on;removeListener、off 須至少一者可用 | 拋 `instWConverClient is not an EventEmitter` |
+| Client:201 | instWConverClient 之 execute | 拋 `instWConverClient.execute is not a function` |
+| Client:207、210 | opt.getToken(210 為未給時之預設分支) | 拋 `invalid opt.getToken` |
+| Client:232、238、246 | opt.getServerMethods、recvData、四個回調 | 拋 `invalid opt.<鍵>` |
+| Client:301、Server:542 | opt.onTrace | 不轉交下層 |
+| Client:355 | `$fapi` 末參數 | 作資料參數(不可讀者先於 :350 reject) |
+| Client:547 | 同步表之 select(使用端可替換) | `input.pm.reject('kpExec[<表>].select is not a function')`;只用判型而不查可讀時於監聽內拋錯、pm 永不結束、批次不收尾 |
+| removeListeners:14、17 | 外部事件物件之 removeListener、off | 試下一者;皆不可用則不呼叫 |
+| Server:50、53 | opt.genTag(53 為預設分支) | 拋 `invalid opt.genTag` |
+| Server:516 | instWConverServer 之 on、off | 拋 `instWConverServer is not an EventEmitter` |
+| Sync:40、63 | kpOrm 各表之 on;genTag(63 為內部預設分支) | 拋 `kpOrm[<表>] can not listen to change events`(40) |
+| Exec:98、101、117、160、174 | getUserIdByToken、operOrm、authorizeExec、kpFunExt 之值 | 拋 `invalid opt.*` |
+| Exec:277、286 | 內部選項(isSysPollingActive、diag、book) | 預設／拋(無外來來源) |
+
+- 測試:`test/unit-isFunUsable.test.mjs`(17 條:判定本身 3、前端建構 4、伺服端 6、onTrace 1、`$fapi` 1、同步 select 1、敵意值前提 1);逐站點變異(把該點改回 `isfun`／拿掉探針／不交出進度回調)30 個全數被抓.
+- 已知限制:①async generator 之辨識依內部標籤,可被偽造或改變:帶自有 `Symbol.toStringTag` 偽標籤、或以 Proxy 之 `getPrototypeOf` 改報原型後 `bind` 之 async generator 函數會被接受(使用端刻意構造;後者 1.9.95 以前亦接受),反向偽標之一般函數被拒;②`chkReadable` 預設只讀標籤,「標籤可讀但 `apply` 陷阱拋錯」之函數 Proxy 仍通過,呼叫時才拋(修前同,非本輪引入);③前端建構子沒有建構失敗之 catch(伺服端有,R13 ③):通訊物件之 `on` 為「呼叫即拋錯之一般函數」時,仍於啟動輪詢後拋錯而遺留 interval(修前同,與本輪無關,見 state 缺口);④使用端替換之同步表 select 為可用之函數但呼叫即同步拋錯、回傳非 thenable 或其 `call` 被改寫時,`refreshTable` 監聽內拋錯、`input.pm` 永不結束(修前同;wd844 實測 1.9.95 與現行皆然);⑤`removeListeners` 於 `removeListener` 呼叫拋錯時不再改試 `off`(修前同);⑥事件物件之 `emit` 只查鍵存在、不查可用(修前同).
 
 ## 2. 測試對照
 
@@ -341,7 +373,8 @@
 | `test/unit-diaglog.test.mjs` | 選項檢查／預設摘要／funLog／logDetail／契約不變／伺服端固定文字／genTokenBook／盤點(接線測試;形態類案改由共用語料,見 unit-diagcorpus) | 見 state | R18(預設不含個資、funLog 收完整細節、logDetail 還原、token 遮罩為 `***`、回傳與事件契約、src 不直接呼叫 console、diag 站點全集) |
 | `test/unit-diagmask.test.mjs` | 對外錯誤值之站點接線:前端(通訊層拒絕、伺服端回覆、回調拋錯、getToken 拋錯、select 被使用端替換、固定詞彙原樣、X54)、伺服端(X62 遠端 msg、Error 副本、execFun 收尾與呼叫 catch、建構失敗 catch、輪詢、成功資料不遮、固定詞彙原樣、X54、Exec 直接建構) | 16 | R18(③站點表 #1、3、5、6、9、13～23) |
 | `test/unit-diagcorpus.test.mjs` | wsemi 共用語料 `_diagCases` 之適用子集(T01、T07、K01、K09、V02、E01、E07、P01、S07、C01、R01、R04×2、O15) | 14 | R18(形態類案;不適用案與理由見檔頭) |
-| `test/unit-unreadable.test.mjs` | 不可讀之值(R20):探針單元、getUserIdByToken 回傳、輪詢關卡、kpOrm、前端 `$fapi` 末參數與 token、建構後才不可讀之回調、設定站點之失敗通道(伺服端、前端) | 25 | R20(站點表 #3、4、6～13;敵意值集 `test/tools/unreadable.mjs`) |
+| `test/unit-unreadable.test.mjs` | 不可讀之值(R20):getUserIdByToken 回傳、輪詢關卡、kpOrm、前端 `$fapi` 末參數與 token、建構後才不可讀之回調、設定站點之失敗通道(伺服端、前端;建構失敗不遺留 interval) | 23 | R20(站點表 #3、4、6～14;敵意值集 `test/tools/unreadable.mjs`) |
+| `test/unit-isFunUsable.test.mjs` | 函數之判定(R21):判定本身、前端與伺服端函數站點之收拒、停止時移除監聽、onTrace、`$fapi` 末參數、同步 select 被替換、敵意值前提 | 17 | R21(逐站點);建構案經 `test/tools/buildTracked.mjs` |
 | `test/unit-diagmask.test.mjs`〈R20 連動〉 | 改寫 1(execFun 收尾與函數呼叫之 catch 改以鍵取值拋錯、`__sysInputArgs__` 取值拋錯、參數展開拋錯觸發)、新增 1(不可讀之 input／func 走 `invalid token`／`invalid func`,回遠端之 msg 與 error 事件無洩漏) | 2 | R20 規則③、站點表 #1、2、R18 #15、20、21 |
 | `test/api-diaglog.test.mjs` | (真 HTTP,埠 9008~9011;連線全程擷取本行程 console) | 4 | R18(預設／funLog／logDetail 三組;同步與 `$fapi` 結果不變;X62 遠端 msg 不含密碼與 token) |
 | `test/api-sysFuncs.test.mjs` | (真 HTTP,埠 9003~9007,見 R11 埠表) | 14 | R16、R17(輪詢實際帶 token;嚴格設定下持標頭 token 之匿名者、他人身分與舊前端元件被拒;sso 型三者/預設可綁定、嚴格設定不綁定;perm 型預設下新、舊前端元件皆可綁定同步) |
@@ -450,6 +483,12 @@
   - B2 設定站點拋出之錯誤由 wsemi 判斷函數之原生錯誤改為固定訊息之 `invalid opt.*`(有給卻無效仍拋錯,不靜默改用預設).
   - B3 新拒絕:輪詢關卡之不可讀輸入 reject `invalid input: must be a readable object`(不反查、不綁定);`kpOrm` 走訪可列舉鍵即拋者建構時拋 `invalid opt.kpOrm when useDbOrm=true`;`$fapi` 之末參數不可讀者 reject `invalid args[<i>]: must be a readable value`(不呼叫 getToken、不送請求).三者於修前亦為拒絕(原拋原生錯誤),此為維持而非新增限制.另:前端回調於建構後才不可讀(已撤銷之函數 Proxy)者,原於 `callHook` 拋錯(自事件派發處),現呼叫時拋錯並發 error 事件.
   - 使用端須配合:無.
+- 2026-12-03(wd844,排程第 844 項,配合 wsemi 1.9.96 之 `isfun` 改 `typeof`;**僅影響傳入已撤銷或陷阱拋錯之 Proxy、async generator 函數、帶偽標籤之函數者,一般用法不受影響**,R20、R21):
+  - B1 與 wsemi 1.9.95 以前同(維持拒收):已撤銷之函數 Proxy、全陷阱拋錯之函數 Proxy、async generator 函數於各函數站點拋原訊息;`$fapi` 末參數之不可讀者仍 reject,async generator 函數仍作資料參數.
+  - B2 改為接受:`has` 等陷阱拋錯但標籤可讀、可呼叫之函數 Proxy,以及帶偽標籤之真函數(原拋 `invalid opt.*`);`$fapi` 末參數為此二者時作進度回調(原:前者 reject、後者作資料參數).
+  - B3 `$fapi` 末參數為 `has`／自有性陷阱拋錯之物件者改作資料參數送出(原 reject `invalid args[<i>]: must be a readable value`).
+  - B4 `kpOrm` 為「第 2 個鍵起之描述子陷阱才拋」之 Proxy,或原型鏈超過 1000 層者,改為拋 `invalid opt.kpOrm when useDbOrm=true`(原接受;皆非一般用法).
+  - 相依 wsemi 下限升為 `^1.9.96`.使用端須配合:無.
 
 ## 6. 對標摘要
 
@@ -467,8 +506,8 @@
 
 - 使用者 2026-10-17:經資料通道呼叫之 `delAll` **與後端語意一致**(不給條件即全刪),**不另加通道專屬限制**(原第 57 項 Q11「delAll 須至少 1 個條件」不採),避免用法歧異造成開發者誤解.
 - `checkFind` 之 `requireKey` 選項通道不使用;是否移除(避免他人誤用成另一種語意)併排程第 59 項.
-- **JSDoc 須載明 delAll 使用須知**:不給條件即刪除全部、傳非條件物件會 reject、白名單外形狀會 reject、須審慎使用非必要不用(併第 59 項;全文見 `C:\opensrcOper\dspec\w-orm系列條件語法支援盤點.md`〈一之三〉).
-- **狀態:已套**(2026-10-19,第 33 項批 3;方案 `C:\opensrcOper\dnow\20261017093849\agent-out\run01-審計與方案.md` §6.2、§6.3,D13):
+- **JSDoc 須載明 delAll 使用須知**:不給條件即刪除全部、傳非條件物件會 reject、白名單外形狀會 reject、須審慎使用非必要不用(併第 59 項;全文見 `主控跨套件規格〈w-orm系列條件語法支援盤點〉`〈一之三〉).
+- **狀態:已套**(2026-10-19,第 33 項批 3;方案 `主控任務 20261017093849 之〈run01-審計與方案〉` §6.2、§6.3,D13):
   - 位置: `src/WServWebdataServer.mjs` 類別 JSDoc 第 10 點(select 之 find 規則句與 delAll 使用須知句)、`@param opt.methodsExec`(列出 `delAll` 處)、`src/checkFind.mjs` JSDoc 之 `opt.requireKey` 說明;`README.md`「Data channel: find whitelist」之 delAll 條.
   - 內容: ①經資料通道呼叫之 delAll 與後端語意一致,不另加通道專屬限制,以免用法歧異;②不給條件即刪除全部數據(措辭須分清傳輸形狀,外審 sol F3: 前端省略參數或傳 `{}`,即伺服端收到之 find 為 `undefined` 或 `{}`;前端顯式傳入 `undefined` 經 JSON 成為 `null`,以 `invalid find[notObject]` 拒絕,既有句子保留);③delAll 為破壞性操作,須審慎使用、非必要不用,建議於 `authorizeExec` 限制可呼叫者;④條件須符合 w-orm 系列白名單,傳非條件物件或白名單外運算子由 ORM 整批 reject;⑤前端通道另以 `checkFind` 限縮為等值純量與單鍵 `$in`,未通過者以 `invalid find[原因碼]` 拒絕(通道最小集契約不變,D13 不重構);⑥select 之 find 規則同(§6.3).
   - 盤點指令: Grep `src/*.mjs`、`README.md` 搜 `審慎使用`(應命中 `src/WServWebdataServer.mjs` 2 行(第 10 點、methodsExec 之 `@param`)、`src/checkFind.mjs` 1 行(requireKey)、`README.md` 1 行);Grep `src/` 搜 `delAll請於authorizeExec限制`(舊句,應為 0 處).

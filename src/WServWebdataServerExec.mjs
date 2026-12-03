@@ -7,7 +7,6 @@ import isobj from 'wsemi/src/isobj.mjs'
 import iseobj from 'wsemi/src/iseobj.mjs'
 import isarr from 'wsemi/src/isarr.mjs'
 import isestr from 'wsemi/src/isestr.mjs'
-import isfun from 'wsemi/src/isfun.mjs'
 import isbol from 'wsemi/src/isbol.mjs'
 import cstr from 'wsemi/src/cstr.mjs'
 import haskey from 'wsemi/src/haskey.mjs'
@@ -17,6 +16,7 @@ import evEmit from 'wsemi/src/evEmit.mjs'
 import getErrorMessage from 'wsemi/src/getErrorMessage.mjs'
 import { getFuncPath, isBindableFuncPath, findFuncPathConflict } from './funcPath.mjs'
 import checkFind from './checkFind.mjs'
+import isFunUsable from './isFunUsable.mjs'
 import { genDiag } from './genDiag.mjs'
 import genTokenBook from './genTokenBook.mjs'
 
@@ -95,10 +95,10 @@ function parseOpt(opt = {}) {
 
     //getUserIdByToken, 由外部提供呼叫函數, 提供token回傳使用userID; 有給卻非函數時拋錯, 否則全部呼叫會靜默變成匿名
     let getUserIdByToken = get(opt, 'getUserIdByToken', null)
-    if (isGiven(getUserIdByToken) && !isfun(getUserIdByToken)) {
+    if (isGiven(getUserIdByToken) && !isFunUsable(getUserIdByToken)) {
         throw new Error('invalid opt.getUserIdByToken')
     }
-    if (!isfun(getUserIdByToken)) {
+    if (!isFunUsable(getUserIdByToken)) {
         getUserIdByToken = async () => {
             return ''
         }
@@ -114,7 +114,7 @@ function parseOpt(opt = {}) {
     let operOrm = null
     if (useDbOrm) {
         operOrm = get(opt, 'operOrm', null)
-        if (!isfun(operOrm)) {
+        if (!isFunUsable(operOrm)) {
             throw new Error('invalid opt.operOrm when useDbOrm=true')
         }
     }
@@ -157,7 +157,7 @@ function parseOpt(opt = {}) {
     let authorizeExec = null
     if (useDbOrm) {
         authorizeExec = get(opt, 'authorizeExec', null)
-        if (!isfun(authorizeExec)) {
+        if (!isFunUsable(authorizeExec)) {
             throw new Error('invalid opt.authorizeExec when useDbOrm=true')
         }
     }
@@ -171,7 +171,7 @@ function parseOpt(opt = {}) {
         kpFunExt = {}
     }
     each(kpFunExt, (v, k) => {
-        if (!isfun(v)) {
+        if (!isFunUsable(v)) {
             throw new Error(`invalid opt.kpFunExt[${k}]`)
         }
     })
@@ -274,7 +274,7 @@ function WServWebdataServerExec(instWConverServer, opt = {}) {
 
     //isSysPollingActive, 內部選項(由WServWebdataServer交入): [sys:polling]是否仍由w-serv-broadcast處理(其opt.verifyPolling已含身分關卡), 未給時視為否(此時輪詢回invalid token)
     let isSysPollingActive = get(opt, 'isSysPollingActive', null)
-    if (!isfun(isSysPollingActive)) {
+    if (!isFunUsable(isSysPollingActive)) {
         isSysPollingActive = () => {
             return false
         }
@@ -283,7 +283,7 @@ function WServWebdataServerExec(instWConverServer, opt = {}) {
     //diag, book, 內部選項(由WServWebdataServer交入): 診斷輸出實例與伺服端收到之token紀錄, 供回給遠端之錯誤訊息與error事件遮罩; 未給(直接建構本函數)時自建(無診斷輸出, 僅遮罩)
     let diag = get(opt, 'diag', null)
     let book = get(opt, 'book', null)
-    if (!isfun(get(diag, 'mask')) || !isfun(get(diag, 'err')) || !isfun(get(book, 'hold'))) {
+    if (!isFunUsable(get(diag, 'mask')) || !isFunUsable(get(diag, 'err')) || !isFunUsable(get(book, 'hold'))) {
         book = genTokenBook()
         diag = genDiag({ logDetail: false, funLog: null }, book)
     }

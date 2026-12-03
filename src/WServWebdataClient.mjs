@@ -6,14 +6,14 @@ import genPm from 'wsemi/src/genPm.mjs'
 import evEmit from 'wsemi/src/evEmit.mjs'
 import haskey from 'wsemi/src/haskey.mjs'
 import iseobj from 'wsemi/src/iseobj.mjs'
-import isfun from 'wsemi/src/isfun.mjs'
 import isestr from 'wsemi/src/isestr.mjs'
 import ispm from 'wsemi/src/ispm.mjs'
+import chkReadable from 'wsemi/src/chkReadable.mjs'
 import WSyncWebdataClient from 'w-sync-webdata/src/WSyncWebdataClient.mjs'
 import WServBroadcastClient from 'w-serv-broadcast/src/WServBroadcastClient.mjs'
 import { bindFuncByPath, getFuncByPath } from './funcPath.mjs'
 import removeListeners from './removeListeners.mjs'
-import probeReadable from './probeReadable.mjs'
+import isFunUsable from './isFunUsable.mjs'
 import { checkOptLog, genDiag } from './genDiag.mjs'
 import genTokenBook from './genTokenBook.mjs'
 
@@ -28,6 +28,8 @@ let isGiven = (v) => {
  * 瀏覽器端之資料控制與同步器
  *
  * 設定錯誤(instWConverClient未給、非事件物件(無emit、on，或無removeListener與off)或無execute函數，getServerMethods、recvData非函數，或getToken與各回調函數有給但非函數)於建構任何元件之前拋錯；執行環境須內建AbortController(停止時中止在途請求所需)，缺者於設定檢查之後、建構任何元件之前拋'AbortController is not available'。連線後先取得可呼叫函數清單並綁定，綁定完成前收到之同步廣播一律略過，綁定後即以當下全部資料表時間戳同步，不會遺漏。某表取資料失敗(例如表操作select被拒絕、傳輸失敗，或前端缺該表之表操作)時不呼叫recvData、不推進該表時間戳，前端既有資料維持不變，並發出error事件(內容為{msg,err,tableName,timeTag}，err為原拒絕值)，之後再收到同一時間戳(例如任一同步表變更之推播)時重抓。各回調函數拋錯時改發出error事件，不中斷同步。
+ *
+ * 函數之判定：函數類之設定(instWConverClient之on、execute、removeListener與off，opt.getToken、getServerMethods、recvData、各回調函數與onTrace)須為可讀且非async generator函數之函數(以typeof判定為函數，含函數之Proxy與帶偽標籤之函數)。讀取即拋錯者(例如已撤銷之Proxy)與async generator函數(async function*，呼叫它只回傳產生器物件而不執行函數本體)視同非函數：必填或有給者拋該鍵之設定錯誤，onTrace不轉交，removeListener、off須至少一者可用。$fapi等請求之末參數為可用之函數者作為進度回調(不送出)，async generator函數同其他值作為一般資料參數送出，不可讀者reject 'invalid args[<i>]: must be a readable value'且不送出。同步表之select(取自getServerMethods所提供之物件)被使用端替換為不可用之函數者，該表以'kpExec[<表>].select is not a function'失敗。
  *
  * 身分驗證責任：本套件不驗證token，只依opt.getToken於每個請求(含輪詢)帶使用方提供之token；驗證一律由伺服端使用方注入之函數負責(getUserIdByToken反查執行身分，即驗證身分，須完整驗證，不可只解碼或只查id)，前端不可視為已驗證。
  *
@@ -193,19 +195,19 @@ function WServWebdataClient(instWConverClient, opt = {}) {
     if (!iseobj(instWConverClient)) {
         throw new Error(`instWConverClient is not an effective object`)
     }
-    if (!haskey(instWConverClient, 'emit') || !isfun(instWConverClient.on) || (!isfun(instWConverClient.removeListener) && !isfun(instWConverClient.off))) {
+    if (!haskey(instWConverClient, 'emit') || !isFunUsable(instWConverClient.on) || (!isFunUsable(instWConverClient.removeListener) && !isFunUsable(instWConverClient.off))) {
         throw new Error(`instWConverClient is not an EventEmitter`)
     }
-    if (!isfun(instWConverClient.execute)) {
+    if (!isFunUsable(instWConverClient.execute)) {
         throw new Error(`instWConverClient.execute is not a function`)
     }
 
     //getToken, 有給須為函數
     let getToken = get(opt, 'getToken', null)
-    if (isGiven(getToken) && !isfun(getToken)) {
+    if (isGiven(getToken) && !isFunUsable(getToken)) {
         throw new Error('invalid opt.getToken')
     }
-    if (!isfun(getToken)) {
+    if (!isFunUsable(getToken)) {
         getToken = () => {
             return ''
         }
@@ -227,13 +229,13 @@ function WServWebdataClient(instWConverClient, opt = {}) {
 
     //getServerMethods, 必填, 於建構任何元件之前拋錯(原為建構中emit, 呼叫端此時尚未能監聽而遺失)
     let getServerMethods = get(opt, 'getServerMethods', null)
-    if (!isfun(getServerMethods)) {
+    if (!isFunUsable(getServerMethods)) {
         throw new Error('invalid opt.getServerMethods')
     }
 
     //recvData, 必填
     let recvData = get(opt, 'recvData', null)
-    if (!isfun(recvData)) {
+    if (!isFunUsable(recvData)) {
         throw new Error('invalid opt.recvData')
     }
 
@@ -241,7 +243,7 @@ function WServWebdataClient(instWConverClient, opt = {}) {
     let kpHook = {}
     each(['getRefreshState', 'getRefreshTable', 'getBeforeUpdateTableTags', 'getAfterUpdateTableTags'], (k) => {
         let v = get(opt, k, null)
-        if (isGiven(v) && !isfun(v)) {
+        if (isGiven(v) && !isFunUsable(v)) {
             throw new Error(`invalid opt.${k}`)
         }
         kpHook[k] = v
@@ -260,7 +262,7 @@ function WServWebdataClient(instWConverClient, opt = {}) {
     //回調於自身內停止後才拋錯者, 停止後不再發出error事件, 改以診斷輸出(console.error): 使用端程式之錯誤不可無聲(同w-serv-broadcast停止後之監聽器拋錯)
     //診斷輸出預設只含回調函數名稱name與錯誤之類別與代碼, 錯誤原文可能夾帶資料值或token, 僅logDetail或funLog收得(見genDiag)
     let callHook = (name, fn, ...args) => {
-        //未給(null)者略過; 有給者建構時已驗為函數, 以isGiven而非isfun判斷: 建構後才不可讀(如已撤銷之Proxy)者於下方呼叫時拋錯而走emitError, 不被isfun之false靜默略過(R20)
+        //未給(null)者略過; 有給者建構時已驗為函數, 以isGiven判未給而不再判型: 建構後才不可讀(如已撤銷之Proxy)者於下方呼叫時拋錯而走emitError, 不被判型之false靜默略過(R20)
         if (isStopped || !isGiven(fn)) {
             return
         }
@@ -290,13 +292,13 @@ function WServWebdataClient(instWConverClient, opt = {}) {
 
     //擴充廣播功能, getToken交給w-serv-broadcast前端(1.1.11起opt.getToken), 使輪詢亦帶token(固定鍵__sysToken__), 供伺服端opt.verifyPolling驗證身分(見WServWebdataServer);
     //輪詢每輪重新呼叫getToken(與停止之關係: 輪詢依w-serv-broadcast之生命週期, 見clearBroadcast, 只呼叫clearSync時輪詢續行而仍帶token)
-    //onTrace, 觀察回調(選用), 原樣轉交w-serv-broadcast前端(本套件自身無計時器), 非函數時不轉交
+    //onTrace, 觀察回調(選用), 原樣轉交w-serv-broadcast前端(本套件自身無計時器), 非可用之函數(見isFunUsable)時不轉交
     let onTrace = get(opt, 'onTrace', null)
     instWConverClient = new WServBroadcastClient(instWConverClient, {
         getToken: () => {
             return book.watch(getToken())
         },
-        onTrace: isfun(onTrace) ? onTrace : null,
+        onTrace: isFunUsable(onTrace) ? onTrace : null,
     })
 
     //on, 註冊本套件於通訊物件之監聽並記錄, 停止時移除(掛的人負責移除): 下層皆允許停止後於同一事件物件重建, 舊實體之監聽若留著會先於新實體處理同一事件
@@ -343,13 +345,14 @@ function WServWebdataClient(instWConverClient, opt = {}) {
             let argLast = last(args) //若最後一個參數是函數, 因前端對後端無法使用回調函數, 故一定為監聽上下傳的進度函數
             // console.log('argLast', argLast)
 
-            //check, 末參數須可讀(以isfun判型所讀者探測: asFun), 不可讀者本地拒絕(reject固定訊息, 不帶值), 不呼叫getToken、不送出請求:
-            //wsemi 1.9.69起isfun對不可讀之值回false而不拋錯, 若不檢查, 不可讀之末參數會被當成一般資料參數送出(已撤銷之函數Proxy經JSON序列化成為null), 修前isfun拋錯而使呼叫reject, 維持之(R20)
-            if (probeReadable(argLast, { asFun: true }) !== '') {
+            //check, 末參數須可讀(wsemi之chkReadable), 不可讀者本地拒絕(reject固定訊息, 不帶值), 不呼叫getToken、不送出請求:
+            //若不檢查, 不可讀之末參數(已撤銷之Proxy、讀取內部標籤即拋錯之值)不是可用之函數, 會被當成一般資料參數送出(已撤銷之函數Proxy經JSON序列化成為null)(R20)
+            if (chkReadable(argLast) !== '') {
                 throw new Error(`invalid args[${args.length - 1}]: must be a readable value`)
             }
 
-            if (isfun(argLast)) {
+            //async generator函數不視為進度回調(呼叫它不執行本體), 同一般資料參數送出(R21)
+            if (isFunUsable(argLast)) {
                 fprog = argLast
                 args = dropRight(args) //剔除最後的監聽上下傳的進度函數
             }
@@ -540,8 +543,8 @@ function WServWebdataClient(instWConverClient, opt = {}) {
         //funSelect
         let funSelect = get(exec, 'select')
 
-        //check
-        if (!isfun(funSelect)) {
+        //check, select可能為使用端替換之函數: 不可用者(已撤銷之Proxy、async generator函數)若照呼叫, 會於監聽內拋錯而pm永不結束
+        if (!isFunUsable(funSelect)) {
             input.pm.reject(`kpExec[${input.tableName}].select is not a function`)
             return
         }

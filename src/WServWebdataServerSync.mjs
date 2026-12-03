@@ -3,9 +3,9 @@ import each from 'lodash-es/each.js'
 import size from 'lodash-es/size.js'
 import iseobj from 'wsemi/src/iseobj.mjs'
 import isestr from 'wsemi/src/isestr.mjs'
-import isfun from 'wsemi/src/isfun.mjs'
 import now2str from 'wsemi/src/now2str.mjs'
 import genID from 'wsemi/src/genID.mjs'
+import isFunUsable from './isFunUsable.mjs'
 import pickTables from './pickTables.mjs'
 import removeListeners from './removeListeners.mjs'
 
@@ -37,7 +37,7 @@ function checkOpt(tableNames, kpOrm) {
         if (!ev) {
             throw new Error(`invalid kpOrm[${tableName}]`)
         }
-        if (!isfun(ev.on)) {
+        if (!isFunUsable(ev.on)) {
             throw new Error(`kpOrm[${tableName}] can not listen to change events`)
         }
     })
@@ -60,7 +60,7 @@ function WServWebdataServerSync(instWConverServer, tableNames, kpOrm, opt = {}) 
 
     //genTag
     let genTag = get(opt, 'genTag')
-    if (!isfun(genTag)) {
+    if (!isFunUsable(genTag)) {
         genTag = () => {
             return now2str() + '|' + genID(6)
         }

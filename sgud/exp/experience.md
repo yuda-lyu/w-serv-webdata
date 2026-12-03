@@ -76,9 +76,9 @@
 - 事實:本套件與上下游皆為自有套件,使用者一律連動修改到好為止;`toolg/addVersion.mjs` 只把 patch 加一.
 - 做法:不提醒版號或 semver;破壞性變更只在回報與規則帳本〈破壞性變更紀錄〉寫明使用端須配合之處.版號與發布由使用者執行,不列為 agent 待辦.
 
-### E13 在 C:\opensrc 盤點依賴者
+### E13 在套件庫根盤點依賴者
 
-- 事實:對 `C:\opensrc` 全域 Glob/rg 會逾時(20 秒).
+- 事實:對 套件庫根 全域 Glob/rg 會逾時(20 秒).
 - 做法:用 shell glob 限定深度,例如 `grep -l '"w-serv-webdata"' /c/opensrc/*/*/package.json`.
 
 ### E15 w-converhp 之事件監聽器不可為 async(2026-10-13 已修)
@@ -258,7 +258,7 @@
 
 ### E45 本套件無自有計時器:轉交觀察回調而不造事件;測試同步的工具與陷阱(2026-10-29)
 
-- 緣由與規格:`C:\opensrcOper\dspec\計時器相關函數之觀察回調與測試.md`、全域技能 role-coder-for-test §8;本套件之計時器全在 w-serv-broadcast(前端輪詢 `setInterval(2000)`、伺服端在線偵測 50ms 與 1ms 脫勾派發),故 `opt.onTrace` 只**原樣轉交**(前端、伺服端各一處,`isfun` 才轉),不自造事件、不轉交 w-sync-webdata;非函數時**忽略**而不拋 `invalid opt.onTrace`(P3／P4 之「非函數」一種回調要求結果相同,與本套件「有給卻無效即拋錯」之慣例不同,載明於 R19).
+- 緣由與規格:`主控跨套件規格〈計時器相關函數之觀察回調與測試〉`、全域技能 role-coder-for-test §8;本套件之計時器全在 w-serv-broadcast(前端輪詢 `setInterval(2000)`、伺服端在線偵測 50ms 與 1ms 脫勾派發),故 `opt.onTrace` 只**原樣轉交**(前端、伺服端各一處,`isfun` 才轉),不自造事件、不轉交 w-sync-webdata;非函數時**忽略**而不拋 `invalid opt.onTrace`(P3／P4 之「非函數」一種回調要求結果相同,與本套件「有給卻無效即拋錯」之慣例不同,載明於 R19).
 - 盤點之歸類:明細表 25 案(unit-WServWebdataClient 16、Abort 6、api-sysFuncs 3)等的是 w-serv-broadcast 之首輪輪詢(約 2 秒)與其後各請求鏈;另 unit-sysFuncs 之 `exec`／`poll` 輔助(約 80 處呼叫)、api-* 之 `sleep(300)` 就緒同步、unit-diaglog／authorizeExec 之 `waitFor`／`sleep(…)` 結算窗也一併改。**未改且載明**:首輪輪詢成功前停止(否定觀察窗,窗長>輪詢間隔,計時器依到期時間排序故與負載無關)、10 秒在線逾時(等 `clientLeave` 事件,時間即規格)、`unit-WServWebdataServer` 三處 `sleep(300)`(w-sync-webdata 合併窗口之否定窗)、`api-servdata`／`api-clientStop`(範例與子行程之計時,未列入明細)。
 - 同步技術(`test/tools/tracer.mjs`):①肯定部分「等第 N 個事件」(`wait(cond, n, from)`,或狀態條件 `until(fn)` 於每則事件後檢查);②否定斷言(「停止後不再 X」)先等該鏈最後一個肯定事件,再 `drain()`——`flush()`(setImmediate)讓微任務鏈跑完,再各層一個 1ms 真實計時器:同為 1ms 之計時器依建立順序觸發,其後建立者必晚於已排定者,與負載無關;③**停止時機以因果而非等待**:停止於「請求送出」事件(`wait({type:'exec'}).then(stop)`)、於 getToken 呼叫內、或於回調被呼叫當下,取代 `setTimeout(stop, 50)`;④製造競態亦用因果:取函數清單的 token 等到前端收到(並略過)推播才放行,取代 `sleep(3500)` 配 `setTimeout 2400` 排序(負載下可能顛倒).
 - 陷阱:a.**測試輔具對被測物回傳之 promise 掛 `.then` 即視為已處理**,會掩蓋本套件漏接 rejection 之缺陷(unit-diaglog 以 `run` 配 `Promise.reject` 之 getToken 並斷言無 unhandledRejection),故 `run` 不對 getToken／execute 回傳值掛任何處理,假通訊層自行記 `exec`／`execEnd`,測試自備之 getToken 自記 `tokenEnd`;b.同一假通訊層上重建(停止後再 `run`)時,若兩個 `log.tr` 共用同一記錄器,`wait(hook)` 會被舊實體之事件立即滿足——改為假通訊層維護訂閱者(`__subs`),每個 `run` 訂閱自己的記錄器;c.wsemi `alive` 以 `key in q` 判斷是否已在線,名稱為 `Object.prototype` 屬性者(`constructor`、`toString`、`__proto__`…)不發 `enter`(下層行為),`poll` 輔助不可無條件等 enter;d.`prune` 每秒一次,場景短於 1 秒不會有 prune,要斷言它須在停止前等到;e.`WServWebdataClient.mjs` 為 CRLF 檔,以字串植入變異時須把 `\n` 轉 `\r\n`;f.`npm i` 會替 `package.json` 補檔尾換行(diff 多一行);g.多個互不相干之情境(P3／P4 五種回調×多值)以 `Promise.all` 並行,一次等同一個首輪輪詢之時間.
@@ -281,4 +281,13 @@
 - 站點分三類:設定站點(`isGiven(v) && !isX(v)` 本即拋,只是訊息由原生錯誤變固定訊息)、值轉向最低權限之預設(非字串→空字串、非布林→false、非函數之 `onTrace`→不轉交)、真正失效者(不可讀者被當成「無此鍵」「空物件」「一般資料」續行)——只有第三類須探針,且原失敗通道不變(關卡 reject、建構拋錯、`$fapi` reject).
 - 唯讀複審(sonnet,只給契約與 `git diff -- src`,不給站點表)有效:找出 4 項,3 項採納——①探針讀取集合不足(同上);②`callHook` 之 `!isfun(fn)` 對「建構後才撤銷之回調」靜默略過(我歸為「建構時已驗而不適用」,漏了建構後才不可讀),改 `!isGiven(fn)`;③探針條件比其所守護之讀取更寬(kpOrm 於無同步表名時修前不讀,我無條件探),改為同條件;第 4 項「探針判一次、判斷函數再讀一次非原子」屬有狀態 Proxy,不採,記入 R20 已知限制.教訓:盤點「不適用」之歸類要問「值在建構後是否仍可變成不可讀」;探針之讀取條件要與被守護之讀取條件逐項對齊(讀什麼、何時讀).
 - 測試之坑:①`async () => unreadable` 回傳不可讀之值時,promise 解析會讀其 `then`,已撤銷或 get 陷阱拋錯者於 `await` 即 reject,到不了 `isestr(userId)`,斷言須依「then 取值是否拋錯」分兩類;②改寫「execFun 收尾之 catch」案時,Proxy 之 get 陷阱須對 Symbol 鍵回 `undefined`(否則 `isobj` 讀 `Symbol.toStringTag` 即判無效而到不了目標站點),has 陷阱回 true、對字串鍵才拋;③輪詢之 `inputs` 無 `__sysInputArgs__`,以 `inputs` 數請求時須 `Array.isArray` 守衛;④修前紅時建構會成功之案(kpOrm、輪詢關卡)以 `tryBuild` 於測試內停止所建實體,免殘留計時器;⑤不取用 wsemi 之 `test/tools/hostileValues.mjs`(其測試輔助,不在對外介面),自備一份.
+
+### E48 判型由「讀標籤」改為 `typeof` 之連動:行為矩陣三方對拍;建構中途失敗之計時器使測試行程不結束(2026-12-03,wd844,wsemi 1.9.96)
+
+- 行為矩陣:全部函數站點 × 值集(一般/async/generator/async generator/已撤銷/全陷阱/`has` 陷阱/偽標籤/非函數)× 三種組合{舊 wsemi＋舊 src、新 wsemi＋舊 src、新 wsemi＋新 src},每格記「拋錯訊息／建構成功／遺留之 interval 數／監聽數」.舊版組合以鏡像目錄取得(`tmp/…/mirror/node_modules/wsemi` 放舊版,並複製巢狀使用 wsemi 之下層套件).第三欄對第一欄之差異即「本輪實際改變之公開行為」,逐列都要能在帳本解釋.矩陣找出讀碼易漏者:`removeListeners` 對已撤銷之 `removeListener` 照呼叫而不退回 `off`(監聽遺留);通訊物件之 `on` 放行後於啟動輪詢之後才拋.矩陣未涵蓋之站點(同步 `select` 被使用端替換)由逐行讀站點補上——矩陣之站點清單須自 `git grep` 產生.
+- 計數遺留計時器要同時包裝 `clearInterval`(只包 `setInterval` 會把建構子 catch 內已清掉者算成遺留,我首版矩陣因此誤判伺服端有缺口).
+- 測試行程不結束之定位:`--require` 掛 `async_hooks` 紀錄各 Timeout 之建立堆疊,`afterAll` 內以 unref 之計時器於數秒後印出仍存活者再 `process.exit`.`--parallel` 之全套會以終止 worker 掩蓋遺留計時器,「行程正常結束」要以 `--no-parallel` 或單檔執行驗.
+- 建構子中途拋錯時呼叫端拿不到實體:建構測試一律經 `test/tools/buildTracked.mjs`(建構期間記錄 interval,失敗時清除並回報遺留數),使缺陷以斷言紅燈呈現而非懸置.
+- 「可呼叫」不等於「呼叫即執行」:async generator(與同步 generator)函數之呼叫只回傳產生器物件,作回調即靜默遺失;判型改 `typeof` 時要逐站點問「呼叫後取什麼」.
+- 外審(sol)指出之 `$fapi` 測試只驗「末參數未送出」而未驗「交給 execute 之進度回調」:刪掉 `fprog = argLast` 之變異原本存活——驗「移出」同時要驗「移到哪裡」.
 

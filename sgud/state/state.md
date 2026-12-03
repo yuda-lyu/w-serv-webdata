@@ -2,8 +2,8 @@
 
 本檔只記現況(各功能做到哪裡、對應之規則帳本條目與測試檔、已知缺口與待辦、最近一次驗證),過程寫入 `sgud/exp/experience.md`.接續工作先讀本檔;完成一項功能或結束一輪工作時更新.
 
-- 更新:2026-11-19(swd492i,連動 wsemi 1.9.69:不可讀之值與判斷函數 R20;前次 2026-10-29 mig-webdata 診斷輸出與遮罩 R18、同日 tm-servwebdata 計時器相關測試事件化 R19).
-- 套件版本:`package.json` 為 1.1.46(版號與發布由使用者／發布工具處理);相依 `w-serv-broadcast ^1.1.40`、`w-sync-webdata ^1.1.37`、`wsemi ^1.9.69`、devDependencies `w-converhp ^2.1.39`、`w-orm-lowdb ^1.0.67`.本輪改動**尚未提交**(由主控以本機檢查點提交).
+- 更新:2026-12-03(wd844,配合 wsemi 1.9.96 之 `isfun` 改 `typeof`:函數之判定 R21、不可讀之值 R20 改用 `chkReadable`;前次 2026-11-19 swd492i、2026-10-29 mig-webdata 與 tm-servwebdata).
+- 套件版本:`package.json` 為 1.1.77(版號與發布由使用者／發布工具處理);相依 `w-serv-broadcast ^1.1.67`、`w-sync-webdata ^1.1.61`、`wsemi ^1.9.96`、devDependencies `w-converhp ^2.1.67`、`w-orm-lowdb ^1.0.96`、`w-package-tools ^1.1.34`.本輪改動**尚未提交**(由主控以本機檢查點提交).
 
 ## 一、功能現況
 
@@ -19,7 +19,8 @@
 | **輪詢之身分關卡與 clientId 歸屬** | 已完成:w-serv-broadcast 1.1.11 `verifyPolling`(`src/genPollingGate.mjs`)+前端 `getToken`;帶鍵者每輪反查 1 次(reject 一律拒),**未帶鍵之舊前端元件不反查、以空身分處理(預設放行/嚴格拒絕)**;首次放行綁定 clientId→userId,逾時離線/clearBroadcast 解除;execFun 對運作中之輪詢只略過 | R17、L16、L22、D4 | `unit-sysFuncs`〈R17〉、`unit-WServWebdataServer`〈釋放〉、`unit-WServWebdataClient`〈輪詢帶token〉、`api-sysFuncs` | L22 ③(離線後至佇列修剪前縫隙)待 w-serv-broadcast 修正(broadcast-run03) |
 | **診斷輸出與遮罩(`logDetail`、`funLog`;wsemi 1.9.31 共用模組 `getDiag` 等,宣告在 `src/genDiag.mjs`、token 簿在 `src/genTokenBook.mjs`)** | 已完成(2026-10-29 mig-webdata 遷移,自寫 `src/getDiag.mjs` 已刪):`src/` 可執行 console 為 0(只由 wsemi 輸出);診斷出口 2 處——前端停止後回調拋錯(`callHook`,level `'error'`)預設只輸出 `('[w-serv-webdata] callback error after stop', { hook, errType, errCode })`,伺服端「非有效物件」提示仍為同一固定文字;`logDetail:true` 還原細節、`funLog(label, safe, detail)` 取代 console;**憑證與 token 遮罩字樣 `***`**(原 `[token]`);**對外錯誤值遮罩**:error 事件、前端 reject、**伺服端回給遠端之 `{ state:'error', msg }`(X62,高嚴重度,修前原樣含後端 reject 值)**、輪詢 `verifyPolling` 拒絕值、建構失敗之 catch 皆經 `diag.err`／`diag.mask`(含秘密者為副本,不含者原樣),本套件自身固定詞彙拒絕值不遮(前端 `msgStop`、伺服端 `ownMsgs`);**token 簿含進行中請求之 token(hold 至請求結束,X54)**,前端與伺服端各一;選項型別檢核 `checkOptLog` 行為同舊版 | R18、L24 | `unit-diaglog`(接線)、`unit-diagmask`(16,對外錯誤值站點)、`unit-diagcorpus`(14,共用語料子集)、`api-diaglog`(4,埠 9008~9011) | **下游待同步**:w-serv-hapi 兩檔 JSDoc 字樣(`WServHapiClient.mjs`、`WServHapiServer.mjs`,`[token]`→`***`)與其 `unit-optDoc`(第 3 波);下層(w-serv-broadcast、w-sync-webdata)於無 error 監聽者時 console.error 輸出 error 事件內容(L24 ①);w-serv-broadcast 輪詢 `getToken` 失敗事件之 `err` 非本套件所遮 |
 | **計時器相關測試以事件同步(`opt.onTrace`)** | 已完成:前端、伺服端各有選用 `opt.onTrace`,原樣轉交 w-serv-broadcast(本套件自身無計時器;不轉交 w-sync-webdata);測試改以事件同步(`test/tools/tracer.mjs`、`clientHarness.mjs`),`unit-WServWebdataClient`／`Abort`／`sysFuncs`／`diaglog`／`authorizeExec`、`api-sysFuncs`／`diaglog` 之固定等待與 `sleep` 同步點已改;P3／P4 案(五種回調)在 `unit-trace-client`、`unit-trace-server`;無破壞性變更 | R19 | `unit-trace-client`、`unit-trace-server`、上列各檔 | **改造後三種負載試驗未做**(改造前基準已跑:CPU 5 輪、阻塞 5 輪、重度 4 輪;因背景指令逾時失去獨佔鎖,續跑指令見報告 §8,需 `tmp/tm-servwebdata/base` 快照);保留之真實時間見 R19 ⑥(否定觀察窗、10 秒在線逾時、`unit-WServWebdataServer` 三處 `sleep(300)`、`api-servdata` 之範例計時);`api-clientStop` 之牆鐘門檻已改結構指標(R19 ⑦);w-serv-hapi 之 `unit-optDoc` 須補 `@param opt.onTrace`(伺服端與前端兩處) |
-| **不可讀之值(已撤銷之 Proxy、陷阱拋錯之 Proxy、`Symbol.toStringTag` 取值拋錯之物件)與 wsemi 判斷函數之連動** | 已完成(2026-11-19 swd492i):wsemi 1.9.69 起判斷函數對此類值回 false 而不拋錯;`src/probeReadable.mjs`(淺探針:標籤、指定鍵 `in`、可列舉鍵走訪、函數判型)於 3 個失效站點明確判定並走原失敗通道——輪詢關卡(`genPollingGate`)輸入不可讀 reject、`kpOrm` 走訪即拋(有同步表名時)建構拋錯、`$fapi` 末參數不可讀 reject;另 `callHook` 改 `isGiven` 使建構後才撤銷之回調走 error 事件;`execute` 之不可讀 input／func 走 `invalid token`／`invalid func`(較早拒絕,無洩漏);其餘站點之 false 去向為拋 `invalid opt.*` 或最低權限預設,逐站點見 R20 表(17 列) | R20 | `unit-unreadable`(25)、`unit-diagmask`(改寫 1、新增 1) | 已知限制:探針與其後判斷函數非原子(有狀態 Proxy 不保證);下游 w-serv-hapi 等整包轉傳者無須改碼 |
+| **不可讀之值(已撤銷之 Proxy、陷阱拋錯之 Proxy、`Symbol.toStringTag` 取值拋錯之物件)與 wsemi 判斷函數之連動** | 已完成(2026-11-19 swd492i;2026-12-03 wd844 改用 wsemi `chkReadable`,`src/probeReadable.mjs` 已刪):輪詢關卡(`genPollingGate`)輸入不可讀 reject、`kpOrm` 走訪即拋(有同步表名時)建構拋錯、`$fapi` 末參數不可讀 reject;`callHook` 以 `isGiven` 判未給;`execute` 之不可讀 input／func 走 `invalid token`／`invalid func` | R20 | `unit-unreadable`(23)、`unit-diagmask` | 已知限制:探針與其後判斷函數非原子(有狀態 Proxy 不保證);下游 w-serv-hapi 等整包轉傳者無須改碼 |
+| **函數之判定(wsemi 1.9.96 之 `isfun` 改 `typeof`)** | 已完成(2026-12-03 wd844):`src/isFunUsable.mjs`(可讀、為函數、非 async generator)為唯一判定,取代全部 `isfun` 站點(前後端建構檢查、onTrace、`$fapi` 末參數、同步 select、removeListeners);已撤銷之函數 Proxy 與 async generator 函數維持拒收(修前放行時前端建構中途拋錯而遺留輪詢 interval、測試行程不結束);`has` 陷阱等可讀可呼叫之函數 Proxy 與帶偽標籤之真函數改為接受 | R21 | `unit-isFunUsable`(17,逐站點變異 30 全被抓) | 缺口(皆修前即有、本輪不改,R21 已知限制③～⑥):**前端建構子無建構失敗之 catch**(通訊物件之 `on` 呼叫即拋錯時遺留輪詢 interval,伺服端有 catch);使用端替換之 select 同步拋錯／回傳非 thenable 時該批次永不收尾;`removeListener` 拋錯不改試 `off`;事件物件之 `emit` 只查鍵;同步 generator 函數作回調仍接受(不執行本體) |
 | 文件(身分驗證責任、系統函數、診斷輸出、Upgrade Notes) | 已完成:類別/參數 JSDoc(含 WServWebdataServer 第 12 點)、README〈Identity verification〉〈Data channel: system functions〉〈Diagnostic output〉〈Upgrade Notes〉 | R16、R17、R18、L10 | — | `docs/`(產製物)、`dist/` 隨發布自動產製,不在本輪 |
 
 ## 二、下游連動(主控另輪)
@@ -43,14 +44,16 @@
 
 ## 三、最近一次驗證
 
-2026-11-19 swd492i(連動 wsemi 1.9.69,R20):見 `C:\opensrcOper\dnow\20261116102625\agent-out\swd492i-修正報告.md`——全套(`quiet-run --lock` 內 `npm test`)308 passing／0 failing(跟跑基準 281 passing／1 failing;新增 `unit-unreadable` 25 案、`unit-diagmask` 淨增 1);修前紅(HEAD 之 src 配 wsemi 1.9.69、最終測試)4 紅 38 綠,紅者即 4 個失效站點;變異 25 個(`--bail`)23 個以斷言失敗被抓、2 個〔M15、M21,「刻意不套」之釘住〕使行程懸置至逾時終止、存活 0;sonnet 唯讀複審 4 項採納 3 項(探針改 `asFun`、`callHook` 改 `isGiven`、kpOrm 探針條件與 `checkSyncOpt` 同),1 項記已知限制(探針與判斷函數非原子).
+2026-12-03 wd844(wsemi 1.9.96):修前紅(wsemi 1.9.96、改前之 src、最終測試)16 紅 23 綠且行程正常結束(原版測試檔於改前碼 4 紅且行程不結束);全套(`quiet-run --lock` 內 `npm test`)連跑 3 次之結果與 dist／npm pack 驗證見該輪修正報告;另以 `--no-parallel` 全套跑 1 次 323 passing、行程自然結束;逐站點變異 30／30 被抓;sol 外審 8 條(屬實／部分屬實 8,改測試 3、改文件 2,餘為修前即有之缺口).
 
-2026-10-29 mig-webdata:見 `C:\opensrcOper\dnow\20261029002013\agent-out\mig-webdata-修正報告.md`——全套(`quiet-run --lock` 內 `npm test`)281 passing／0 failing(前次紀錄 256);站點全集 26 列(R18 表)無空白格;修前紅 23／32(新測試複本跑於 HEAD 版 src)、變異 21 個全數被抓(首輪存活 M05 補案後殺死),見報告.
+2026-11-19 swd492i(連動 wsemi 1.9.69,R20):見 `主控任務 20261116102625 之〈swd492i-修正報告〉`——全套(`quiet-run --lock` 內 `npm test`)308 passing／0 failing(跟跑基準 281 passing／1 failing;新增 `unit-unreadable` 25 案、`unit-diagmask` 淨增 1);修前紅(HEAD 之 src 配 wsemi 1.9.69、最終測試)4 紅 38 綠,紅者即 4 個失效站點;變異 25 個(`--bail`)23 個以斷言失敗被抓、2 個〔M15、M21,「刻意不套」之釘住〕使行程懸置至逾時終止、存活 0;sonnet 唯讀複審 4 項採納 3 項(探針改 `asFun`、`callHook` 改 `isGiven`、kpOrm 探針條件與 `checkSyncOpt` 同),1 項記已知限制(探針與判斷函數非原子).
 
-前一次 2026-10-29 tm-servwebdata:見 `C:\opensrcOper\dnow\20261029050859\agent-out\tm-servwebdata-修正報告.md`——全套(`quiet-run --lock` 內同 `npm test` 之 mocha 指令)256 passing／0 failing;變異 18 個(另加對照組),新測試擊殺 18／18、舊測試擊殺 16／16(另 2 個無舊測試);改造前負載基準;**改造後負載對照待續跑**(`FIX=CONTINUE`).
+2026-10-29 mig-webdata:見 `主控任務 20261029002013 之〈mig-webdata-修正報告〉`——全套(`quiet-run --lock` 內 `npm test`)281 passing／0 failing(前次紀錄 256);站點全集 26 列(R18 表)無空白格;修前紅 23／32(新測試複本跑於 HEAD 版 src)、變異 21 個全數被抓(首輪存活 M05 補案後殺死),見報告.
+
+前一次 2026-10-29 tm-servwebdata:見 `主控任務 20261029050859 之〈tm-servwebdata-修正報告〉`——全套(`quiet-run --lock` 內同 `npm test` 之 mocha 指令)256 passing／0 failing;變異 18 個(另加對照組),新測試擊殺 18／18、舊測試擊殺 16／16(另 2 個無舊測試);改造前負載基準;**改造後負載對照待續跑**(`FIX=CONTINUE`).
 
 前一次(2026-10-28 webdata-run01 第二個,診斷輸出 R18)
 
-見 `C:\opensrcOper\dnow\20261028054319\agent-out\webdata-run01-修正報告.md`:`npm test` 250 passing(基準 206 + 新增 44〔unit-diaglog 41、api-diaglog 3〕);修前紅 21／綠 23(綠者為模組單元與行為鎖定);變異 69 個被抓 66(存活 M13、M60、M61 皆為等價或防禦性,見報告);外審 terra(gpt-6.1-terra max)兩輪共 52 條逐條核對;修前／修後並排實測回調引數、getToken 14 種回傳型態、輪詢微任務序列與停止競態逐項相同.
+見 `主控任務 20261028054319 之〈webdata-run01-修正報告〉`:`npm test` 250 passing(基準 206 + 新增 44〔unit-diaglog 41、api-diaglog 3〕);修前紅 21／綠 23(綠者為模組單元與行為鎖定);變異 69 個被抓 66(存活 M13、M60、M61 皆為等價或防禦性,見報告);外審 terra(gpt-6.1-terra max)兩輪共 52 條逐條核對;修前／修後並排實測回調引數、getToken 14 種回傳型態、輪詢微任務序列與停止競態逐項相同.
 
-前次(2026-10-24 webdata-run02):見 `C:\opensrcOper\dnow\20261023213314\agent-out\webdata-run02-修正報告.md`:本套件全部測試、修前紅/修後綠、變異、w-serv-hapi 測試複本結果、真實舊前端元件之相容實跑.
+前次(2026-10-24 webdata-run02):見 `主控任務 20261023213314 之〈webdata-run02-修正報告〉`:本套件全部測試、修前紅/修後綠、變異、w-serv-hapi 測試複本結果、真實舊前端元件之相容實跑.
