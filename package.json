@@ -1,16 +1,17 @@
 {
   "name": "w-serv-webdata",
-  "version": "1.1.81",
+  "version": "1.1.82",
+  "description": "供前端呼叫後端函數、操作資料表並同步表資料之資料通道套件",
   "main": "dist/w-serv-webdata-server.umd.js",
   "dependencies": {
-    "w-serv-broadcast": "^1.1.70",
-    "w-sync-webdata": "^1.1.64",
-    "wsemi": "^1.9.106"
+    "w-serv-broadcast": "^1.1.71",
+    "w-sync-webdata": "^1.1.65",
+    "wsemi": "^1.9.107"
   },
   "devDependencies": {
-    "w-converhp": "^2.1.70",
-    "w-orm-lowdb": "^1.0.99",
-    "w-package-tools": "^1.1.36"
+    "w-converhp": "^2.1.71",
+    "w-orm-lowdb": "^1.0.100",
+    "w-package-tools": "^1.1.37"
   },
   "scripts": {
     "test": "mocha --parallel \"test/*.test.mjs\" --timeout 180000",
@@ -30,7 +31,13 @@
     "w-conversi",
     "w-converws",
     "nodejs",
-    "browser"
+    "browser",
+    "data channel",
+    "rpc",
+    "data sync",
+    "資料通道",
+    "遠端呼叫",
+    "資料同步"
   ],
   "author": "yuda-lyu(semisphere)",
   "license": "MIT"

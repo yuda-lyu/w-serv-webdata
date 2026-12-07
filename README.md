@@ -8,8 +8,31 @@ An operator for data control and synchronization between nodejs and browser.
 [![npm download](https://img.shields.io/npm/dm/w-serv-webdata.svg)](https://npmjs.org/package/w-serv-webdata)
 [![jsdelivr download](https://img.shields.io/jsdelivr/npm/hm/w-serv-webdata.svg)](https://www.jsdelivr.com/package/npm/w-serv-webdata)
 
-## Documentation
-To view documentation or get support, visit [docs](https://yuda-lyu.github.io/w-serv-webdata/WServWebdataServer.html).
+## 定位
+供前端呼叫後端函數、操作資料表並同步表資料之資料通道套件
+
+## 何時用 / 不適用
+- 適用:
+  - 已有通訊物件(例如 `w-converhp`),要讓前端像呼叫函數一樣呼叫後端函數(`kpFunExt`)
+  - 要讓前端經 `authorizeExec` 授權操作資料表(`useDbOrm`、`kpOrm`);經 `kpOrm` 之ORM實例寫入 `tableNamesSync` 所列之表時,前端自動收到最新資料(前端須有該表之 `select` 權限)
+- 不適用:
+  - 要連同Hapi伺服器一次建好:用 `w-serv-hapi`
+  - 只需伺服端向前端廣播:用 `w-serv-broadcast`
+  - 只需資料表之更新同步、傳輸與取資料自行接線:用 `w-sync-webdata`
+  - 伺服端資料表寫入之稽核欄位、輸入檢查與多人編輯控制:用 `w-serv-orm`
+  - 由前端下任意查詢條件:`select`、`delAll` 之條件僅限固定白名單,較豐富之查詢改以 `kpFunExt` 實作並自行把關
+  - 由套件代為驗證token:本套件只呼叫使用端注入之驗證函數(見〈Identity verification〉)
+
+## API 一覽
+<!-- wpt:api:start files=WServWebdataServer.mjs,WServWebdataClient.mjs,checkFind.mjs -->
+
+| 名稱 | 參數 | 說明 |
+| --- | --- | --- |
+| WServWebdataServer | instWConverServer, [opt], [opt.useDbOrm], [opt.kpOrm], [opt.operOrm], [opt.tableNamesExec], [opt.tableNamesSync], [opt.methodsExec], [opt.authorizeExec], [opt.getUserIdByToken], [opt.sysFuncsPublic], [opt.kpFunExt], [opt.fpTableTags], [opt.genTag], [opt.logDetail], [opt.funLog], [opt.onTrace] | 伺服器端之資料控制與同步器 |
+| WServWebdataClient | instWConverClient, [opt], [opt.getToken], opt.getServerMethods, opt.recvData, [opt.getRefreshState], [opt.getRefreshTable], [opt.getBeforeUpdateTableTags], [opt.getAfterUpdateTableTags], [opt.logDetail], [opt.funLog], [opt.onTrace] | 瀏覽器端之資料控制與同步器 |
+| checkFind | find, [opt], [opt.requireKey] | 檢核資料通道前端所送之find(表操作select、delAll之查詢條件)是否在白名單內 |
+
+<!-- wpt:api:end -->
 
 ## Parts
 `w-serv-webdata` includes 2 parts: 
@@ -115,29 +138,6 @@ let client = new WServWebdataClient(instWConverClient, {
     // ...
 })
 ```
-
-## Breaking changes
-診斷輸出與遮罩改用 wsemi 1.9.31 之共用模組(`getDiag` 等，不再有本套件自寫之 `src/getDiag.mjs`；不留舊版相容)，對外行為變化如下，使用端須配合之處標「須配合」：
-* **遮罩字樣由 `[token]` 改為 `***`**(`funLog` 之 `detail`、`logDetail` 之輸出)：以字串比對 `[token]` 者須改。**須配合**：下游 w-serv-hapi 之 JSDoc 字樣(`WServHapiClient.mjs`、`WServHapiServer.mjs`)與其 `unit-optDoc` 須同步。
-* **遮罩範圍擴大為憑證**：除 `opt.getToken` 所得之 token 外，網址帳密、`password`／`secret` 等憑證鍵名之值亦遮罩；鍵名含 `token` 者之值整體遮罩不看內容(原即如此)。長度不足 4 字元之 token 不遮(原不設下限)。
-* **預設摘要 `{ hook, errType, errCode }` 之規則改為白名單**：`errType` 僅內建錯誤類別名(使用端自訂之類別名一律為 `Error`，原列出建構子名稱)；`errCode` 僅 wsemi 之系統與 Node 具名代碼(原為 `E…`、`ERR_…` 樣式與整數；現不收整數與任意樣式之字串，`EAI_AGAIN` 等具名代碼則收)。
-* **細節拷貝改為 wsemi 之 `maskDiagCopy`**：副本之原型為內建(不再沿用使用端原型)，不執行 `Proxy` 陷阱(可偵測時)，`Map`／`Set` 複製並遮罩，循環參照以 `[Circular]` 代替，超過 20,000 字元之字串截斷並接 `…(len=原長)`；`funLog` 回傳之一般 thenable 不再被呼叫 `then`(僅原生 Promise 標記為已處理)。
-* **對外之錯誤值遮罩憑證與 token**：`error` 事件之錯誤引數、前端請求之 reject 值(伺服端回覆之 error 訊息、通訊層錯誤、`getToken` 之拋錯)、伺服端回給遠端之 `{ state: 'error', msg }` 含憑證或 token 者改為遮罩後之副本(Error 保留類別與 `code`)，不含者原樣(身分不變)；原即依契約「原錯誤值原樣交出」者，現僅含秘密時有異。進行中請求之 token 保留至請求結束，不被近期 128 個之上限淘汰。
-* 選項型別檢核(`invalid opt.logDetail`、`invalid opt.funLog`)行為同舊版。
-
-## Upgrade Notes
-使用端須配合之處：
-* **相依 `wsemi` 升為 `^1.9.96`(其 `isfun` 改以 `typeof` 判定)，一般用法不受影響、無須改碼**：函數類之設定(回調函數、通訊物件之方法、`kpOrm` 各表之 `on`、`kpFunExt` 之值等)仍不接受已撤銷或讀取即拋錯之 `Proxy` 與 async generator 函數(`async function*`)。僅下列少見值之處置改變：陷阱拋錯但可呼叫之函數 `Proxy`、帶自訂 `Symbol.toStringTag` 之函數改為接受；`$fapi` 末參數為 `has` 陷阱拋錯之物件者改作一般資料參數送出(原 reject)；`kpOrm` 為深層陷阱或原型鏈逾 1000 層者改為拋 `invalid opt.kpOrm when useDbOrm=true`。
-* **新選項 `onTrace`(前端與伺服端)，無破壞性變更**：選用，未給時行為不變；相依升為 `w-serv-broadcast ^1.1.14`、`w-sync-webdata ^1.1.10`、`wsemi ^1.9.30`，無須改設定。
-* **新選項 `logDetail`、`funLog`(前端與伺服端)，預設不輸出錯誤原文**：前端回調函數於停止後才拋錯時，`console.error` 原輸出 `(標籤, 錯誤本身)`，現預設只輸出 `(標籤, { hook, errType, errCode })`；需要原輸出者設 `logDetail: true`，或以 `funLog` 取得完整細節。事件、回傳值與 reject 內容不變；既有部署不必改設定。
-* **新選項 `sysFuncsPublic`，預設三者皆公開(與升級前行為相同，既有部署不必改設定)**：已發布之前端元件其輪詢不帶 token，預設收緊會使其即時同步失效、未登入頁(如 w-web-sso 登入頁)不可用；框架預設多為放行，使用方須自行設定。與舊前端元件(輪詢輸入恰為 `{ clientId }`)組合時，綁定、同步、輪詢皆正常，該輪詢不反查。
-* **建議**：使用端將前端改用本版元件(輪詢帶 `__sysToken__`)的同一版本中，將伺服端設為 `sysFuncsPublic: ['[sys:getFuncList]']`，使無身分者取不到同步表時間戳與廣播；此嚴格設定下，`[sys:getTableTags]`、`[sys:polling]` 須 `getUserIdByToken` 得非空字串，否則 `permission denied`，且未帶 token 之舊前端元件被拒絕(空身分)。
-* **未登入須能進登入頁者(如 w-web-sso)**：維持預設，或顯式列出 `['[sys:getFuncList]', '[sys:getTableTags]', '[sys:polling]']`；若採嚴格設定，前端會因輪詢被拒絕而無法綁定 `$fapi`，伺服端會見到 error 事件(`func` 為 `[sys:getTableTags]`，或 `msg` 為 `[sys:polling] permission denied`)。
-* **前端輪詢亦帶 token**：`getToken` 於輪詢亦被呼叫(約每 2 秒一次，每輪重新取得)；伺服端對帶 token 之輪詢每輪多一次 `getUserIdByToken`(快取與撤銷延遲之取捨由使用方決定，本套件不快取)。
-* **相依 w-serv-broadcast 升為 `^1.1.11`**：輪詢由其 `verifyPolling` 與前端 `getToken` 鉤子驗證，資料通道對運作中之輪詢只略過；`execute` 監聽器仍為廣播與資料通道各 1 個。
-* **`getUserIdByToken` 即驗證身分之步驟**：須完整驗證(token 有效、本系統使用者存在且啟用、部署方授權)，不可只解碼或只查 id；拒絕以 reject 表達。
-* **輪詢之 `clientId` 歸屬**：不同身分輪詢同一 `clientId` 被拒絕；前端登出再以他人登入時，若 `clientId` 未變(通訊物件上自訂 `clientId` 或未重建前端)，輪詢被拒絕至舊綁定逾時(約 10 秒)，重建前端(新 `clientId`)則無此延遲。
-* 未變：表操作與 `kpFunExt` 之空 userId 語意(交 `authorizeExec` 或函數自行把關)。
 
 ## Installation
 
@@ -701,3 +701,78 @@ setTimeout(() => {
 //   { 'call uploadFile after': { name: 'zdata.b1', size: 3 } }
 // ]
 ```
+
+## 用法
+伺服端與前端寫於同一支ES module,以Node.js執行;通訊層用 `w-converhp`、資料庫用 `w-orm-lowdb`(皆須另行安裝),占用本機8080埠,並於工作目錄寫出 `db.json`、`tableTags.json` 與 `uploadTemp` 資料夾.
+
+```alias
+import WConverhpServer from 'w-converhp/src/WConverhpServer.mjs'
+import WConverhpClient from 'w-converhp/src/WConverhpClient.mjs'
+import WOrm from 'w-orm-lowdb/src/WOrmLowdb.mjs'
+import WServWebdataServer from 'w-serv-webdata/src/WServWebdataServer.mjs'
+import WServWebdataClient from 'w-serv-webdata/src/WServWebdataClient.mjs'
+
+//資料表之ORM實例
+let tabA = new WOrm({ url: './db.json', db: 'demo', cl: 'tabA' })
+await tabA.save([{ id: 'id-1', name: 'peter' }])
+
+//伺服端: 通訊物件由使用端建立, 再交給WServWebdataServer
+//verifyConn示範用全部放行, 正式部署須驗證連線之token
+let comm = new WConverhpServer({ port: 8080, apiName: 'api', useInert: false, verifyConn: () => true })
+let kpOrm = { tabA }
+let srv = new WServWebdataServer(comm, {
+    useDbOrm: true, //開啟資料通道
+    kpOrm,
+    operOrm: (userId, tableName, methodName, input) => kpOrm[tableName][methodName](input),
+    authorizeExec: ({ userId, methodName }) => userId === 'user-1' && methodName === 'select', //預設拒絕
+    tableNamesExec: ['tabA'],
+    tableNamesSync: ['tabA'],
+    getUserIdByToken: (token) => (token === 'token-1' ? 'user-1' : ''), //須完整驗證token
+    sysFuncsPublic: ['[sys:getFuncList]'], //無身分者取不到同步表時間戳與廣播
+})
+
+//前端(Node.js或瀏覽器)
+let cli = new WServWebdataClient(new WConverhpClient({ url: 'http://localhost:8080', apiName: 'api' }), {
+    getToken: () => 'token-1',
+    getServerMethods: () => {},
+    recvData: async ({ tableName, data }) => { //同步表之資料: 連線後呼叫一次, 其後該表有變更時再呼叫
+        console.log('recvData', tableName, data)
+
+        //停止: 兩端各呼叫clearBroadcast與clearSync, 再停止通訊伺服器
+        cli.clearBroadcast()
+        cli.clearSync()
+        srv.clearBroadcast()
+        srv.clearSync()
+        await srv.stop()
+
+    },
+})
+
+// => recvData tabA [ { id: 'id-1', name: 'peter' } ]
+```
+
+## Breaking changes
+診斷輸出與遮罩改用 wsemi 1.9.31 之共用模組(`getDiag` 等，不再有本套件自寫之 `src/getDiag.mjs`；不留舊版相容)，對外行為變化如下，使用端須配合之處標「須配合」：
+* **遮罩字樣由 `[token]` 改為 `***`**(`funLog` 之 `detail`、`logDetail` 之輸出)：以字串比對 `[token]` 者須改。**須配合**：下游 w-serv-hapi 之 JSDoc 字樣(`WServHapiClient.mjs`、`WServHapiServer.mjs`)與其 `unit-optDoc` 須同步。
+* **遮罩範圍擴大為憑證**：除 `opt.getToken` 所得之 token 外，網址帳密、`password`／`secret` 等憑證鍵名之值亦遮罩；鍵名含 `token` 者之值整體遮罩不看內容(原即如此)。長度不足 4 字元之 token 不遮(原不設下限)。
+* **預設摘要 `{ hook, errType, errCode }` 之規則改為白名單**：`errType` 僅內建錯誤類別名(使用端自訂之類別名一律為 `Error`，原列出建構子名稱)；`errCode` 僅 wsemi 之系統與 Node 具名代碼(原為 `E…`、`ERR_…` 樣式與整數；現不收整數與任意樣式之字串，`EAI_AGAIN` 等具名代碼則收)。
+* **細節拷貝改為 wsemi 之 `maskDiagCopy`**：副本之原型為內建(不再沿用使用端原型)，不執行 `Proxy` 陷阱(可偵測時)，`Map`／`Set` 複製並遮罩，循環參照以 `[Circular]` 代替，超過 20,000 字元之字串截斷並接 `…(len=原長)`；`funLog` 回傳之一般 thenable 不再被呼叫 `then`(僅原生 Promise 標記為已處理)。
+* **對外之錯誤值遮罩憑證與 token**：`error` 事件之錯誤引數、前端請求之 reject 值(伺服端回覆之 error 訊息、通訊層錯誤、`getToken` 之拋錯)、伺服端回給遠端之 `{ state: 'error', msg }` 含憑證或 token 者改為遮罩後之副本(Error 保留類別與 `code`)，不含者原樣(身分不變)；原即依契約「原錯誤值原樣交出」者，現僅含秘密時有異。進行中請求之 token 保留至請求結束，不被近期 128 個之上限淘汰。
+* 選項型別檢核(`invalid opt.logDetail`、`invalid opt.funLog`)行為同舊版。
+
+## Upgrade Notes
+使用端須配合之處：
+* **相依 `wsemi` 升為 `^1.9.96`(其 `isfun` 改以 `typeof` 判定)，一般用法不受影響、無須改碼**：函數類之設定(回調函數、通訊物件之方法、`kpOrm` 各表之 `on`、`kpFunExt` 之值等)仍不接受已撤銷或讀取即拋錯之 `Proxy` 與 async generator 函數(`async function*`)。僅下列少見值之處置改變：陷阱拋錯但可呼叫之函數 `Proxy`、帶自訂 `Symbol.toStringTag` 之函數改為接受；`$fapi` 末參數為 `has` 陷阱拋錯之物件者改作一般資料參數送出(原 reject)；`kpOrm` 為深層陷阱或原型鏈逾 1000 層者改為拋 `invalid opt.kpOrm when useDbOrm=true`。
+* **新選項 `onTrace`(前端與伺服端)，無破壞性變更**：選用，未給時行為不變；相依升為 `w-serv-broadcast ^1.1.14`、`w-sync-webdata ^1.1.10`、`wsemi ^1.9.30`，無須改設定。
+* **新選項 `logDetail`、`funLog`(前端與伺服端)，預設不輸出錯誤原文**：前端回調函數於停止後才拋錯時，`console.error` 原輸出 `(標籤, 錯誤本身)`，現預設只輸出 `(標籤, { hook, errType, errCode })`；需要原輸出者設 `logDetail: true`，或以 `funLog` 取得完整細節。事件、回傳值與 reject 內容不變；既有部署不必改設定。
+* **新選項 `sysFuncsPublic`，預設三者皆公開(與升級前行為相同，既有部署不必改設定)**：已發布之前端元件其輪詢不帶 token，預設收緊會使其即時同步失效、未登入頁(如 w-web-sso 登入頁)不可用；框架預設多為放行，使用方須自行設定。與舊前端元件(輪詢輸入恰為 `{ clientId }`)組合時，綁定、同步、輪詢皆正常，該輪詢不反查。
+* **建議**：使用端將前端改用本版元件(輪詢帶 `__sysToken__`)的同一版本中，將伺服端設為 `sysFuncsPublic: ['[sys:getFuncList]']`，使無身分者取不到同步表時間戳與廣播；此嚴格設定下，`[sys:getTableTags]`、`[sys:polling]` 須 `getUserIdByToken` 得非空字串，否則 `permission denied`，且未帶 token 之舊前端元件被拒絕(空身分)。
+* **未登入須能進登入頁者(如 w-web-sso)**：維持預設，或顯式列出 `['[sys:getFuncList]', '[sys:getTableTags]', '[sys:polling]']`；若採嚴格設定，前端會因輪詢被拒絕而無法綁定 `$fapi`，伺服端會見到 error 事件(`func` 為 `[sys:getTableTags]`，或 `msg` 為 `[sys:polling] permission denied`)。
+* **前端輪詢亦帶 token**：`getToken` 於輪詢亦被呼叫(約每 2 秒一次，每輪重新取得)；伺服端對帶 token 之輪詢每輪多一次 `getUserIdByToken`(快取與撤銷延遲之取捨由使用方決定，本套件不快取)。
+* **相依 w-serv-broadcast 升為 `^1.1.11`**：輪詢由其 `verifyPolling` 與前端 `getToken` 鉤子驗證，資料通道對運作中之輪詢只略過；`execute` 監聽器仍為廣播與資料通道各 1 個。
+* **`getUserIdByToken` 即驗證身分之步驟**：須完整驗證(token 有效、本系統使用者存在且啟用、部署方授權)，不可只解碼或只查 id；拒絕以 reject 表達。
+* **輪詢之 `clientId` 歸屬**：不同身分輪詢同一 `clientId` 被拒絕；前端登出再以他人登入時，若 `clientId` 未變(通訊物件上自訂 `clientId` 或未重建前端)，輪詢被拒絕至舊綁定逾時(約 10 秒)，重建前端(新 `clientId`)則無此延遲。
+* 未變：表操作與 `kpFunExt` 之空 userId 語意(交 `authorizeExec` 或函數自行把關)。
+
+## Documentation
+To view documentation or get support, visit [docs](https://yuda-lyu.github.io/w-serv-webdata/WServWebdataServer.html).
