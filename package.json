@@ -1,16 +1,16 @@
 {
   "name": "w-serv-webdata",
-  "version": "1.1.80",
+  "version": "1.1.81",
   "main": "dist/w-serv-webdata-server.umd.js",
   "dependencies": {
-    "w-serv-broadcast": "^1.1.69",
-    "w-sync-webdata": "^1.1.63",
-    "wsemi": "^1.9.104"
+    "w-serv-broadcast": "^1.1.70",
+    "w-sync-webdata": "^1.1.64",
+    "wsemi": "^1.9.106"
   },
   "devDependencies": {
     "w-converhp": "^2.1.70",
-    "w-orm-lowdb": "^1.0.98",
-    "w-package-tools": "^1.1.35"
+    "w-orm-lowdb": "^1.0.99",
+    "w-package-tools": "^1.1.36"
   },
   "scripts": {
     "test": "mocha --parallel \"test/*.test.mjs\" --timeout 180000",
