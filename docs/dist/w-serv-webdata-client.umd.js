@@ -1,5 +1,5 @@
 /*!
- * w-serv-webdata-client v1.1.89
+ * w-serv-webdata-client v1.1.90
  * (c) 2018-2021 yuda-lyu(semisphere)
  * Released under the MIT License.
  */
