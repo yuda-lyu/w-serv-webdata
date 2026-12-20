@@ -3,14 +3,14 @@
 //  res.exitDelay: 停止至本行程自然結束之毫秒(本行程不呼叫process.exit, 只有看門狗逾時才結束), 僅供診斷, 不作斷言(牆鐘受負載影響; 「行程可立即結束」改以下列二結構指標判定, 見api-clientStop)
 //  res.inFlightAfterFlush: 停止後一個macrotask(setImmediate)時仍在途之請求數(含輪詢): 停止時在途之請求若被中止, 其拒絕於微任務內完成, 此時須為0; 未中止者(伺服端延遲3秒)仍在途
 //  res.activeAfterDrain: 停止後再讓兩層1ms計時器跑完並讓出一個macrotask後, process.getActiveResourcesInfo()之內容(unref之看門狗與負載試驗之預載計時器不計入): 不得殘留Timeout(殘留者行程無法立即結束)
-//  res.errorsAfterStop: 停止後通訊物件上之全部error(w-converhp每次嘗試失敗為字串, w-serv-broadcast與w-sync-webdata為{msg,...})
-//  res.logsAfterStop: 停止後之console.log(w-converhp之重試訊息)
+//  res.errorsAfterStop: 停止後通訊物件上之全部error(w-conver-hapi每次嘗試失敗為字串, w-serv-broadcast與w-sync-webdata為{msg,...})
+//  res.logsAfterStop: 停止後之console.log(w-conver-hapi之重試訊息)
 //  res.pollInFlightAtStop: 停止當下在途之輪詢數(w-serv-broadcast 1.1.8之輪詢不帶signal而不被中止, 供判讀)
 //停止時機以因果而非等待毫秒: 於目標請求(tags: [sys:getTableTags], select: tabA.select)已交給通訊物件後的微任務內停止; fapi情境於首次同步批次完成(getAfterUpdateTableTags)時
 //通訊物件之timeout為1000ms: 伺服端對tokSlow延遲3000ms, 使本套件在途之請求於停止後(若未中止)逾時而依retryMain=3重試並逐次發出error; 伺服器本身不停止(輪詢照常成功)
 import path from 'path'
 import { fileURLToPath, pathToFileURL } from 'url'
-import WConverhpClient from 'w-converhp/src/WConverhpClient.mjs'
+import WConverhpClient from 'w-conver-hapi/src/WConverhpClient.mjs'
 
 let [scenario, sport] = process.argv.slice(2)
 
@@ -22,7 +22,7 @@ let t0 = Date.now()
 let now = () => Date.now() - t0
 let res = { scenario, tStop: null, errorsAfterStop: [], logsAfterStop: [], hooksAfterStop: [], tokenAfterStop: 0, pollInFlightAtStop: null, inFlightAfterFlush: null, activeAfterDrain: null, fapi: null, exitDelay: null }
 
-//w-converhp之重試訊息經console.log輸出, 停止後者記錄之
+//w-conver-hapi之重試訊息經console.log輸出, 停止後者記錄之
 let log0 = console.log
 console.log = (...args) => {
     if (res.tStop !== null) {

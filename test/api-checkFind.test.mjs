@@ -1,7 +1,7 @@
 import assert from 'assert'
 import fs from 'fs'
-import WConverhpServer from 'w-converhp/src/WConverhpServer.mjs'
-import WConverhpClient from 'w-converhp/src/WConverhpClient.mjs'
+import WConverhpServer from 'w-conver-hapi/src/WConverhpServer.mjs'
+import WConverhpClient from 'w-conver-hapi/src/WConverhpClient.mjs'
 import WOrm from 'w-orm-lowdb/src/WOrmLowdb.mjs'
 import WServWebdataServer from '../src/WServWebdataServer.mjs'
 import WServWebdataClient from '../src/WServWebdataClient.mjs'
@@ -13,7 +13,7 @@ import { MAX_IN, MAX_STR } from '../src/checkFind.mjs'
 //[重現]: 缺陷重現測試, 於修前碼(無檢核)須紅; [鎖定]: 行為鎖定測試, 於修前碼須綠
 describe('api-checkFind', function() {
 
-    //port, 固定埠, 避開api-servdata之9000、api-clientStop之9001與w-converhp測試之8300~8399區段
+    //port, 固定埠, 避開api-servdata之9000、api-clientStop之9001與w-conver-hapi測試之8300~8399區段
     let port = 9002
 
     //fdTmp, 本測試暫存檔(含lowdb資料庫)之專用資料夾, 測完即刪

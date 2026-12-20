@@ -1,14 +1,14 @@
 import assert from 'assert'
 import fs from 'fs'
 import evem from 'wsemi/src/evem.mjs'
-import WConverhpServer from 'w-converhp/src/WConverhpServer.mjs'
-import WConverhpClient from 'w-converhp/src/WConverhpClient.mjs'
+import WConverhpServer from 'w-conver-hapi/src/WConverhpServer.mjs'
+import WConverhpClient from 'w-conver-hapi/src/WConverhpClient.mjs'
 import WServWebdataServer from '../src/WServWebdataServer.mjs'
 import WServWebdataClient from '../src/WServWebdataClient.mjs'
 import { genTracer } from './tools/tracer.mjs'
 
 
-//同步以事件而非等待毫秒: 伺服器就緒等WConverhpServer之ready(w-converhp 2.1.12起); 等待「前端已綁定、已收資料或推播、已見error」與「伺服端已見error事件」一律為狀態條件(waitFor),
+//同步以事件而非等待毫秒: 伺服器就緒等WConverhpServer之ready(w-conver-hapi 2.1.12起); 等待「前端已綁定、已收資料或推播、已見error」與「伺服端已見error事件」一律為狀態條件(waitFor),
 //  條件所依之狀態變更(前端之getServerMethods、recvData、broadcast、error監聽, 伺服端之error監聽)皆同時記一則事件, 並轉入前後端之opt.onTrace(伺服端之error事件由w-serv-broadcast以1ms脫勾派發), 條件於每則事件後重新檢查
 //以真WConverhpServer與WConverhpClient經HTTP驗證系統函數與輪詢之身分關卡(與unit-sysFuncs互補: 不經假通訊層, 驗證前端輪詢實際帶token、伺服端實際反查、拒絕時前端實際所見):
 //  perm型(嚴格設定: 只公開[sys:getFuncList]): verifyConn驗標頭token、getUserIdByToken驗本體token(__sysToken__), 前端useWaitToken型態, 新前端可綁定$fapi並收到廣播; 持標頭token之匿名者、其他身分者與未帶token之舊前端元件收不到他人之廣播
@@ -184,7 +184,7 @@ describe('api-sysFuncs', function() {
                 srv.clearSync()
                 await srv.stop()
             })
-            assert.strict.equal(await wsv.ready, true, '伺服器已就緒') //w-converhp 2.1.12起ready恆resolve, 啟動失敗為false
+            assert.strict.equal(await wsv.ready, true, '伺服器已就緒') //w-conver-hapi 2.1.12起ready恆resolve, 啟動失敗為false
 
             //前端: clientId固定, 以利攻擊情境指向之
             front = mkFront({ port: portPerm, tokHdr: 'hdrOk', tokBody: 'bodyU1', clientId: 'victim-c1' })
@@ -318,7 +318,7 @@ describe('api-sysFuncs', function() {
                 srv.clearSync()
                 await srv.stop()
             })
-            assert.strict.equal(await wsv.ready, true, '伺服器已就緒') //w-converhp 2.1.12起ready恆resolve, 啟動失敗為false
+            assert.strict.equal(await wsv.ready, true, '伺服器已就緒') //w-conver-hapi 2.1.12起ready恆resolve, 啟動失敗為false
             let front = mkFront({ port, tokHdr: '', tokBody: '' })
             return { srv, errs, front, calls }
         }
@@ -419,7 +419,7 @@ describe('api-sysFuncs', function() {
                 srv.clearSync()
                 await srv.stop()
             })
-            assert.strict.equal(await wsv.ready, true, '伺服器已就緒') //w-converhp 2.1.12起ready恆resolve, 啟動失敗為false
+            assert.strict.equal(await wsv.ready, true, '伺服器已就緒') //w-conver-hapi 2.1.12起ready恆resolve, 啟動失敗為false
         })
 
         //裁示Q1②+範圍2: 預設下已發布之舊前端元件(輪詢輸入恰為{ clientId })與新伺服端組合時, 綁定、同步、輪詢、廣播皆正常; 其輪詢不反查(不因空token被fail-closed之反查拒絕)

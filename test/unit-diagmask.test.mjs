@@ -244,7 +244,7 @@ describe('unit-diagmask', function() {
             return { inst: srv, errs }
         }
 
-        //exec, 模擬w-converhp派發execute事件, 回傳回應
+        //exec, 模擬w-conver-hapi派發execute事件, 回傳回應
         let exec = async(inst, func, args = [], token = 'tokU1') => {
             let pm = genPm()
             inst.emit('execute', func, { __sysToken__: token, __sysInputArgs__: args }, pm)

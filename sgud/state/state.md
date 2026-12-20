@@ -3,7 +3,7 @@
 本檔只記現況(各功能做到哪裡、對應之規則帳本條目與測試檔、已知缺口與待辦、最近一次驗證),過程寫入 `sgud/exp/experience.md`.接續工作先讀本檔;完成一項功能或結束一輪工作時更新.
 
 - 更新:2026-12-20(sw1409,配合 w-serv-broadcast 1.1.84 之建構後立即輪詢:首輪 token 就緒 R22／L25、測試改事件定序;前次 2026-12-03 wd844、2026-11-19 swd492i).
-- 套件版本:`package.json` 為 1.1.96(版號與發布由使用者／發布工具處理);相依 `w-serv-broadcast ^1.1.84`、`w-sync-webdata ^1.1.75`、`wsemi ^1.9.119`、devDependencies `w-converhp ^2.1.83`、`w-orm-lowdb ^1.0.112`、`w-package-tools ^1.1.41`.本輪改動**尚未提交**(由主控以本機檢查點提交).
+- 套件版本:`package.json` 為 1.1.96(版號與發布由使用者／發布工具處理);相依 `w-serv-broadcast ^1.1.84`、`w-sync-webdata ^1.1.75`、`wsemi ^1.9.119`、devDependencies `w-conver-hapi ^2.1.83`、`w-orm-lowdb ^1.0.112`、`w-package-tools ^1.1.41`.本輪改動**尚未提交**(由主控以本機檢查點提交).
 
 ## 一、功能現況
 
@@ -44,7 +44,7 @@
 
 ## 三、最近一次驗證
 
-2026-12-20 sw1409(w-serv-broadcast 1.1.84、w-converhp 2.1.83):升相依後未改前全套 `npm test` 322 passing／1 failing(`api-servdata`);改後全套(`quiet-run --lock` 內 `npm test`)連跑 2 次皆 329 passing／0 failing;改寫後之 `api-servdata` 與新增之 `unit-firstPollToken` 配舊版下層 1.1.83 亦綠;eslint 改動檔 0;`api-servdata` 與 `unit-firstPollToken`(5 條版)單檔各連跑 20 次、Promise 案單跑 20 次皆 0 失敗.
+2026-12-20 sw1409(w-serv-broadcast 1.1.84、w-conver-hapi 2.1.83):升相依後未改前全套 `npm test` 322 passing／1 failing(`api-servdata`);改後全套(`quiet-run --lock` 內 `npm test`)連跑 2 次皆 329 passing／0 failing;改寫後之 `api-servdata` 與新增之 `unit-firstPollToken` 配舊版下層 1.1.83 亦綠;eslint 改動檔 0;`api-servdata` 與 `unit-firstPollToken`(5 條版)單檔各連跑 20 次、Promise 案單跑 20 次皆 0 失敗.
 
 2026-12-03 wd844(wsemi 1.9.96):修前紅(wsemi 1.9.96、改前之 src、最終測試)16 紅 23 綠且行程正常結束(原版測試檔於改前碼 4 紅且行程不結束);全套(`quiet-run --lock` 內 `npm test`)連跑 3 次之結果與 dist／npm pack 驗證見該輪修正報告;另以 `--no-parallel` 全套跑 1 次 323 passing、行程自然結束;逐站點變異 30／30 被抓;sol 外審 8 條(屬實／部分屬實 8,改測試 3、改文件 2,餘為修前即有之缺口).
 

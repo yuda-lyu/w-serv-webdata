@@ -2,14 +2,14 @@ import assert from 'assert'
 import fs from 'fs'
 import { inspect } from 'util'
 import evem from 'wsemi/src/evem.mjs'
-import WConverhpServer from 'w-converhp/src/WConverhpServer.mjs'
-import WConverhpClient from 'w-converhp/src/WConverhpClient.mjs'
+import WConverhpServer from 'w-conver-hapi/src/WConverhpServer.mjs'
+import WConverhpClient from 'w-conver-hapi/src/WConverhpClient.mjs'
 import WServWebdataServer from '../src/WServWebdataServer.mjs'
 import WServWebdataClient from '../src/WServWebdataClient.mjs'
 import { genTracer, drain } from './tools/tracer.mjs'
 
 
-//同步以事件而非等待毫秒: 伺服器就緒等WConverhpServer之ready(w-converhp 2.1.12起), 前端同步與停止等recvData被呼叫之事件(其內停止並拋錯, 診斷輸出於同一呼叫堆疊內完成);
+//同步以事件而非等待毫秒: 伺服器就緒等WConverhpServer之ready(w-conver-hapi 2.1.12起), 前端同步與停止等recvData被呼叫之事件(其內停止並拋錯, 診斷輸出於同一呼叫堆疊內完成);
 //  之後讓已排定之微任務與1ms脫勾派發跑完(drain)再斷言「全部console輸出不含敏感值」
 //以真WConverhpServer與WConverhpClient經HTTP驗證診斷輸出(與unit-diaglog互補: 整個連線過程〔取函數清單、輪詢、同步、取資料〕中, 本行程所有console輸出皆不含使用者id、資料列之值、token與錯誤原文; 回傳與同步結果不變)
 //  情境: 前端同步取得資料後, recvData於自身內停止並拋出夾帶使用者id、資料值與本體token之錯誤(停止後才拋錯, 走診斷輸出)
@@ -97,7 +97,7 @@ describe('api-diaglog', function() {
                 ...optServer,
             })
             srv.on('error', () => {})
-            assert.strict.equal(await wsv.ready, true, '伺服器已就緒') //w-converhp 2.1.12起ready恆resolve, 啟動失敗為false
+            assert.strict.equal(await wsv.ready, true, '伺服器已就緒') //w-conver-hapi 2.1.12起ready恆resolve, 啟動失敗為false
 
             let fapi = null
             let c = null

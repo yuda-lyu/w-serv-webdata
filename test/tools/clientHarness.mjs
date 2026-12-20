@@ -10,8 +10,8 @@ import { genTracer, flush, drain } from './tracer.mjs'
 //    exec(func)、execEnd(func): 假通訊層(linkCtl、linkSig)收到請求(已記入sent)、回應該請求(於其回傳之promise settle之前一刻); 假通訊層另掛__subs(訂閱者), run為所建之前端訂閱, 使log.tr收到其後之exec與execEnd(同一通訊物件重建者各有自己的log.tr)
 //  不對getToken與execute回傳之promise掛任何處理(掛了即視為已處理, 會掩蓋本套件漏接rejection之缺陷), 非同步之結束由假通訊層自身或測試自己的getToken實作記錄
 //假通訊層兩種並存, 代表兩類通訊物件(見CLAUDE_rulebook.md之R11、R14):
-//  linkCtl: execute只取func、忽略第4參數, 代表不支援opt.signal之通訊物件(w-converhp 2.1.8之前、w-converws、w-conversi), 為停止閘門之觀察者, 既有〈停止〉各條一律用之
-//  linkSig: 依w-converhp 2.1.8之契約處理opt.signal, 中止之新行為用之
+//  linkCtl: execute只取func、忽略第4參數, 代表不支援opt.signal之通訊物件(w-conver-hapi 2.1.8之前、w-conver-ws、w-conver-socketio), 為停止閘門之觀察者, 既有〈停止〉各條一律用之
+//  linkSig: 依w-conver-hapi 2.1.8之契約處理opt.signal, 中止之新行為用之
 //不可把linkCtl整體改為依signal: 停止前已交給通訊物件之請求改為被中止而不再晚到, executeShell於取得token後、updateSyncTable、callHook入口之閘門即無測試可觀察(2026-10-13獨立審查之變異實測)
 
 
@@ -163,7 +163,7 @@ let linkCtl = ({ funcs = ['tabA.select'], tags = { tabA: 't1' }, delay = {}, fai
 }
 
 
-//linkSig, 同linkCtl但依w-converhp 2.1.8之契約處理execute之第4參數opt.signal: 呼叫時已中止者以signal.reason拒絕且不送出(不記入sent); 在途時中止者立即以signal.reason拒絕, 不再等待回應;
+//linkSig, 同linkCtl但依w-conver-hapi 2.1.8之契約處理execute之第4參數opt.signal: 呼叫時已中止者以signal.reason拒絕且不送出(不記入sent); 在途時中止者立即以signal.reason拒絕, 不再等待回應;
 //sigs與sent同序, 記錄每次送出之{func, signal}(未給signal者為null)
 let linkSig = ({ funcs = ['tabA.select'], tags = { tabA: 't1' }, delay = {}, fail = {}, poll = () => [] } = {}) => {
     let sent = []

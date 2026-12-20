@@ -2,8 +2,8 @@ import assert from 'assert'
 import fs from 'fs'
 import _ from 'lodash-es'
 import w from 'wsemi'
-import WConverhpServer from 'w-converhp/src/WConverhpServer.mjs'
-import WConverhpClient from 'w-converhp/src/WConverhpClient.mjs'
+import WConverhpServer from 'w-conver-hapi/src/WConverhpServer.mjs'
+import WConverhpClient from 'w-conver-hapi/src/WConverhpClient.mjs'
 // import WOrm from 'w-orm-mongodb/src/WOrmMongodb.mjs' //自行選擇引用ORM
 import WOrm from 'w-orm-lowdb/src/WOrmLowdb.mjs' //自行選擇引用ORM
 import WServWebdataServer from '../src/WServWebdataServer.mjs'
@@ -211,7 +211,7 @@ describe('servdata', function() {
             // console.log('error', err)
         })
 
-        //伺服端就緒(w-converhp 2.1.12起ready恆resolve, 啟動失敗為false)
+        //伺服端就緒(w-conver-hapi 2.1.12起ready恆resolve, 啟動失敗為false)
         assert.strict.equal(await instWConverServer.ready, true, '伺服器已就緒')
 
         //stop, 由run於前端停止後呼叫

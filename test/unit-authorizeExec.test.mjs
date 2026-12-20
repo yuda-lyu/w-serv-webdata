@@ -6,7 +6,7 @@ import WServWebdataServer from '../src/WServWebdataServer.mjs'
 import { drain } from './tools/tracer.mjs'
 
 
-//以evem建構(不開網路), 並模擬w-converhp派發execute事件, 驗證資料通道之授權(authorizeExec)、建構檢查與各關卡之拒絕語意
+//以evem建構(不開網路), 並模擬w-conver-hapi派發execute事件, 驗證資料通道之授權(authorizeExec)、建構檢查與各關卡之拒絕語意
 //否定斷言(「不發出error事件」等)前以drain取代等待毫秒: 資料通道之error事件於結算回應之同一同步區段內經evEmit派發(WServWebdataServerExec), 回應結算後已發出; drain另讓微任務與1ms脫勾派發跑完, 與負載無關
 describe('unit-authorizeExec', function() {
 
@@ -38,7 +38,7 @@ describe('unit-authorizeExec', function() {
         return inst
     }
 
-    //exec, 模擬w-converhp派發execute事件, 回傳Exec回應之物件{ state, msg }
+    //exec, 模擬w-conver-hapi派發execute事件, 回傳Exec回應之物件{ state, msg }
     let exec = (inst, func, args = [], token = 'tok') => {
         let pm = genPm()
         inst.emit('execute', func, { __sysToken__: token, __sysInputArgs__: args }, pm)
@@ -529,7 +529,7 @@ describe('unit-authorizeExec', function() {
 
     describe('execute監聽器之契約', function() {
 
-        //R21: w-converhp之契約, 監聽器須為同步函數且不可回傳promise, 否則其rejection即unhandledRejection
+        //R21: w-conver-hapi之契約, 監聽器須為同步函數且不可回傳promise, 否則其rejection即unhandledRejection
         it('execute之各監聽器皆不回傳promise', function() {
             let { inst } = mk(allow)
             let fns = inst.listeners('execute')

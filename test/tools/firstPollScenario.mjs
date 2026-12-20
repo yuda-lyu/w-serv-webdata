@@ -6,7 +6,7 @@ import { genTracer } from './tracer.mjs'
 
 
 //首輪輪詢與token之情境輔助(不帶.test., 不被runner當測試檔), 供unit-firstPollToken使用, 亦可由探測腳本匯入以不同版本之w-serv-broadcast實跑
-//前端與後端以記憶體假通訊層相連(不開埠, 以JSON複製模擬序列化; 後端拒絕輪詢之固定訊息原樣以前端reject送回, 同w-converhp之{state:'error',msg}), 後端為真正之WServWebdataServer
+//前端與後端以記憶體假通訊層相連(不開埠, 以JSON複製模擬序列化; 後端拒絕輪詢之固定訊息原樣以前端reject送回, 同w-conver-hapi之{state:'error',msg}), 後端為真正之WServWebdataServer
 //「token於首輪輪詢時尚未就緒」以事件而非時間定義: 前端之getToken於第1輪輪詢結果(w-serv-broadcast之onTrace之result事件, n為1)之前回傳tokenFirst, 其後回傳tokenLater;
 //  故情境之先後與首輪發出之時點無關(w-serv-broadcast 1.1.83: 建構後約2秒; 1.1.84起: 建構子回傳後之計時器階段), 同一情境於兩版得同一序列
 

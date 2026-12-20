@@ -4,7 +4,7 @@ import path from 'path'
 import { spawn } from 'child_process'
 import { fileURLToPath } from 'url'
 import evem from 'wsemi/src/evem.mjs'
-import WConverhpServer from 'w-converhp/src/WConverhpServer.mjs'
+import WConverhpServer from 'w-conver-hapi/src/WConverhpServer.mjs'
 import WServWebdataServer from '../src/WServWebdataServer.mjs'
 
 
@@ -54,7 +54,7 @@ describe('api-clientStop', function() {
             authorizeExec: ({ userId }) => userId === 'u1',
         })
         srv.on('error', () => {})
-        assert.strict.equal(await wsv.ready, true, '伺服器已就緒') //w-converhp 2.1.12起ready恆resolve, 啟動失敗為false
+        assert.strict.equal(await wsv.ready, true, '伺服器已就緒') //w-conver-hapi 2.1.12起ready恆resolve, 啟動失敗為false
     })
 
     after(async function() {

@@ -11,7 +11,7 @@
         <script src="https://yuda-lyu.github.io/wsemi/dist/wsemi.umd.js"></script>
         
         <!-- 因直接引用w-converhp-client.umd.js故為已編譯版本, 通過解構運算子不會有問題 -->
-        <script src="https://yuda-lyu.github.io/w-converhp/dist/w-converhp-client.umd.js"></script>
+        <script src="https://yuda-lyu.github.io/w-conver-hapi/dist/w-converhp-client.umd.js"></script>
 
         <script src="dist/w-serv-webdata-client.umd.js"></script>
 
@@ -175,7 +175,7 @@
                                 $fapi.uploadFile({
                                     name: file.name,
                                     // u8a: new Uint8Array([66, 97, 115]),
-                                    u8a: ab, //最多500mb, 因測試使用w-converhp, 其依賴新版@hapi/pez無法處理1g檔案, 會出現: Invalid string length
+                                    u8a: ab, //最多500mb, 因測試使用w-conver-hapi, 其依賴新版@hapi/pez無法處理1g檔案, 會出現: Invalid string length
                                 }, ({ prog, p, m }) => {
                                     console.log('uploadFile', prog, p, m)
                                 })

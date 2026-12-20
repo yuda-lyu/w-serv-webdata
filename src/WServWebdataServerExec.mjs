@@ -450,7 +450,7 @@ function WServWebdataServerExec(instWConverServer, opt = {}) {
         return pm //共用Promise
     }
 
-    //監聽execute, 依w-converhp之契約監聽器須為同步函數且不可回傳promise(其rejection即unhandledRejection而使行程崩潰), 非同步結果一律經pm回覆
+    //監聽execute, 依w-conver-hapi之契約監聽器須為同步函數且不可回傳promise(其rejection即unhandledRejection而使行程崩潰), 非同步結果一律經pm回覆
     instWConverServer.on('execute', function(func, input, pm) {
         //console.log(`Server[port:${optServer.port}]: execute`, func, input)
 

@@ -1,12 +1,12 @@
 import assert from 'assert'
 import fs from 'fs'
-import WConverhpServer from 'w-converhp/src/WConverhpServer.mjs'
-import WConverhpClient from 'w-converhp/src/WConverhpClient.mjs'
+import WConverhpServer from 'w-conver-hapi/src/WConverhpServer.mjs'
+import WConverhpClient from 'w-conver-hapi/src/WConverhpClient.mjs'
 import WServWebdataServer from '../src/WServWebdataServer.mjs'
 import WServWebdataClient from '../src/WServWebdataClient.mjs'
 
 
-//以真WConverhpServer與WConverhpClient經HTTP呼叫, 驗證前端實際收到之授權結果與拒絕訊息(含w-converhp序列化後之形狀)
+//以真WConverhpServer與WConverhpClient經HTTP呼叫, 驗證前端實際收到之授權結果與拒絕訊息(含w-conver-hapi序列化後之形狀)
 describe('api-authorizeExec', function() {
 
     //port, 固定埠, 避開api-servdata之9000
@@ -119,7 +119,7 @@ describe('api-authorizeExec', function() {
         })
     })
 
-    //R04, R15: Error物件經w-converhp序列化後成為'Error: 訊息'字串
+    //R04, R15: Error物件經w-conver-hapi序列化後成為'Error: 訊息'字串
     it('授權函數拋Error時前端收到Error: 訊息字串', async function() {
         await assert.rejects(fapi.tabErr.select({}), (err) => {
             assert.strict.equal(err, 'Error: errAuthObj')

@@ -9,7 +9,7 @@
 ### E01 前端收到的拒絕值長什麼樣,以實測為準(2026-10-12)
 
 - 情境:評估「授權函數拋錯原樣轉出,使用端可回語系鍵」是否成立.
-- 事實:經真 WConverhpServer/Client 實測——reject 字串 → 前端得原字串;reject 物件 → 原物件;`throw new Error('k')` → 前端得字串 `'Error: k'`.原因是 wsemi `obj2stru8arr.mjs:123-124` 對 Error 以 `toString()` 轉字串,不是 w-converhp 之 `canonProtocolValue`.
+- 事實:經真 WConverhpServer/Client 實測——reject 字串 → 前端得原字串;reject 物件 → 原物件;`throw new Error('k')` → 前端得字串 `'Error: k'`.原因是 wsemi `obj2stru8arr.mjs:123-124` 對 Error 以 `toString()` 轉字串,不是 w-conver-hapi 之 `canonProtocolValue`.
 - 做法:要讓前端拿到語系鍵,一律 reject 字串;套件自己的固定拒絕訊息(如 `'permission denied'`)也必須 reject 字串,不可 `throw new Error`.
 
 ### E02 同一通道內各關卡之拒絕路徑曾經不一致(2026-10-12 已修)
@@ -46,7 +46,7 @@
 
 ### E07 不開網路測資料通道
 
-- 做法:`let inst = evem(); new WServWebdataServer(inst, opt)`,再以 `inst.emit('execute', func, { __sysToken__, __sysInputArgs__ }, pm)` 模擬 w-converhp 派發;`pm` 用 wsemi `genPm`.測完對每個實體 `clearBroadcast()`,否則 mocha 不結束.
+- 做法:`let inst = evem(); new WServWebdataServer(inst, opt)`,再以 `inst.emit('execute', func, { __sysToken__, __sysInputArgs__ }, pm)` 模擬 w-conver-hapi 派發;`pm` 用 wsemi `genPm`.測完對每個實體 `clearBroadcast()`,否則 mocha 不結束.
 - 經 HTTP 驗前端所見(含序列化形狀)時用真 WConverhpServer/Client,伺服器埠固定(目前 9000 為 api-servdata、8301 為 api-authorizeExec).
 
 ### E08 既有測試與範例會改寫追蹤中的檔案
@@ -56,7 +56,7 @@
 
 ### E09 WConverhpClient 不讀 FormData(2026-10-12 已移除 form-data)
 
-- 事實:w-converhp 2.1.6 之 `WConverhpClient.mjs` 全檔沒有 FormData/form-data/multipart(2.1.7 同,2026-10-13 第六輪複查),選項只讀 url、apiName、getToken、tokenType、sizeSlice、timeout、retry*,請求以 `application/octet-stream` 或 `application/json` 送出.舊範例傳入之 `FormData` 為無效選項.
+- 事實:w-conver-hapi 2.1.6 之 `WConverhpClient.mjs` 全檔沒有 FormData/form-data/multipart(2.1.7 同,2026-10-13 第六輪複查),選項只讀 url、apiName、getToken、tokenType、sizeSlice、timeout、retry*,請求以 `application/octet-stream` 或 `application/json` 送出.舊範例傳入之 `FormData` 為無效選項.
 - 做法:Node 端直接 `new WConverhpClient({ url })`;form-data 仍是 axios 的遞移依賴,`npm ls form-data` 看得到屬正常.
 
 ### E10 eslint 與刻意寫法
@@ -81,19 +81,19 @@
 - 事實:對 套件庫根 全域 Glob/rg 會逾時(20 秒).
 - 做法:用 shell glob 限定深度,例如 `grep -l '"w-serv-webdata"' /c/opensrc/*/*/package.json`.
 
-### E15 w-converhp 之事件監聽器不可為 async(2026-10-13 已修)
+### E15 w-conver-hapi 之事件監聽器不可為 async(2026-10-13 已修)
 
 - 事實:`WConverhpServer.mjs:663`(2.1.6;2.1.7 移至 :681)明載「監聽器須為同步函數,不可為async函數、亦不可回傳promise」,其 rejection 即 unhandledRejection 而使行程崩潰.原 execute 監聽器為 async,getUserIdByToken `reject()` 或 error 監聽者自己拋錯時即觸發(複審實測:無處理器時 exit 1).
 - 做法:監聽器寫成同步函數,內部 `execFun(...).catch(...)`;catch 內先 settle pm 再發事件;事件經 wsemi `evEmit`(隔離監聽者之拋錯並以 console.error 通報);訊息以 wsemi `getErrorMessage` 組字,不讀 `err.message`.
 
 ### E16 通訊只支援可序列化格式,這是設計要求(業主 2026-10-13 定性)
 
-- 事實:回傳值或拒絕值為循環參照、BigInt 等不支援之格式時,w-converhp 回 `'output can not be serialized'`,前端重試 3 次(約 6 秒)後仍失敗,伺服端同一關卡被執行 4 次.
+- 事實:回傳值或拒絕值為循環參照、BigInt 等不支援之格式時,w-conver-hapi 回 `'output can not be serialized'`,前端重試 3 次(約 6 秒)後仍失敗,伺服端同一關卡被執行 4 次.
 - 做法:這是「本來就不支援」的格式,失敗是預期結果,不列為問題、也不列為限制;規則帳本記為〈設計要求〉D1.排查時看到上述訊息與多次執行,先確認是否傳了不支援之格式.
 
 ### E19 列為「問題」之前,先確認不是本來就不支援或設計如此(2026-10-13)
 
-- 事實:我曾把三項列為「其他套件的問題」,查證後無一成立——w-converhp 對不支援格式失敗屬設計要求;w-serv-broadcast 之 clientId 為前端產生之 32 字元隨機值且不對外提供,實際無從冒用;w-serv-hapi 轉傳 authorizeExec 是配合本套件改版之必要調整,不是缺陷.
+- 事實:我曾把三項列為「其他套件的問題」,查證後無一成立——w-conver-hapi 對不支援格式失敗屬設計要求;w-serv-broadcast 之 clientId 為前端產生之 32 字元隨機值且不對外提供,實際無從冒用;w-serv-hapi 轉傳 authorizeExec 是配合本套件改版之必要調整,不是缺陷.
 - 做法:每個候選問題先逐一回答三件事——①輸入是否在設計支援的範圍內 ②觸發條件在現實中是否做得到(例如攻擊者拿不拿得到該值)③是缺陷,還是配合改版的必要調整.三者皆成立才列為問題,其餘分別記為設計要求、非問題或使用端須配合.
 
 ### E17 驗證新測試確實能抓到缺陷
@@ -102,7 +102,7 @@
 
 ### E18 自審的輸入空間表一定有洞(2026-10-13)
 
-- 事實:自建之表 A–D 交獨立複審後,被補出整類漏軸:事件監聽器之上游契約、前端綁定之命名語意、建構副作用與失敗回收、序列化後形狀、thenable 處理.共同形狀是「只看本套件內的程式,沒有看接縫兩側(w-converhp 契約、前端 lodash 行為)」.
+- 事實:自建之表 A–D 交獨立複審後,被補出整類漏軸:事件監聽器之上游契約、前端綁定之命名語意、建構副作用與失敗回收、序列化後形狀、thenable 處理.共同形狀是「只看本套件內的程式,沒有看接縫兩側(w-conver-hapi 契約、前端 lodash 行為)」.
 - 做法:建表時把接縫兩側的契約列為軸(上游監聽器規範、下游綁定語意、序列化層);複審結果逐條對源碼核對再採納,不整批接受,且依 E19 區分問題與設計要求.
 
 ### E20 前端「綁定前收到廣播」之時序陷阱(2026-10-13)
@@ -125,7 +125,7 @@
 ### E23 下層把檢查前移到建構時,本套件要把同一組檢查前移到建構任何元件之前(2026-10-13,w-serv-broadcast 1.1.7)
 
 - 事實:w-serv-broadcast 1.1.7 前端於建構時檢查 execute,本套件前端「未給就改建 evem」之退路因而必拋下層訊息;拋錯時 WSyncWebdataClient 已擴充傳入之物件.探針另查出無 on 之物件會在 w-serv-broadcast 啟動輪詢後才於註冊監聽時拋 TypeError,殘留輪詢計時器——這格不在建議書內,是比對「下層用到哪些方法」才找到的.同版伺服端 clearBroadcast 改用 off 移除監聽,而本套件建構失敗之 catch 會呼叫它,缺 off 會在 catch 內再拋而蓋掉原錯誤.
-- 做法:①列出整個堆疊(本套件＋各下層)在建構與停止時呼叫傳入物件的每個方法(emit、on、off、execute),全數於建構任何元件之前檢查;訊息與下層一致,先檢查物件再檢查 opt.②測試同時斷言「訊息、物件未被擴充(clearSync/clearBroadcast 未掛)、計時器未增加」三者,舊碼之紅因要逐案以探針確認(測試在第一個失敗案例即停).③停止語意變更要實測「只做一半」的狀態(本次:clearBroadcast 後未 stop,前端輪詢收到資料通道之 'invalid token' 而靜默,見 L16;w-serv-broadcast 1.1.8 起改為每輪發輪詢失敗之 error,2026-10-13 第六輪改寫文件第 9 點),寫進文件之停止順序.④真 HTTP 驗收時,前端之 error 事件會混雜 w-converhp 每次重試之字串與 w-serv-broadcast 之 `{msg, err}`,斷言要以 msg 找特定來源,不可取第一則.
+- 做法:①列出整個堆疊(本套件＋各下層)在建構與停止時呼叫傳入物件的每個方法(emit、on、off、execute),全數於建構任何元件之前檢查;訊息與下層一致,先檢查物件再檢查 opt.②測試同時斷言「訊息、物件未被擴充(clearSync/clearBroadcast 未掛)、計時器未增加」三者,舊碼之紅因要逐案以探針確認(測試在第一個失敗案例即停).③停止語意變更要實測「只做一半」的狀態(本次:clearBroadcast 後未 stop,前端輪詢收到資料通道之 'invalid token' 而靜默,見 L16;w-serv-broadcast 1.1.8 起改為每輪發輪詢失敗之 error,2026-10-13 第六輪改寫文件第 9 點),寫進文件之停止順序.④真 HTTP 驗收時,前端之 error 事件會混雜 w-conver-hapi 每次重試之字串與 w-serv-broadcast 之 `{msg, err}`,斷言要以 msg 找特定來源,不可取第一則.
 - npm 偵測:11:14 以 `--prefer-online` 查 1.1.7 為 404,背景每 2 分鐘迴圈之第一輪(11:15)即查到並安裝;偵測與安裝寫在同一迴圈,裝好即回 DONE.
 
 ### E14 檔案格式
@@ -136,13 +136,13 @@
 ### E25 下層加了停止閘門後,本層要對稱地加(2026-10-13 第六輪,w-serv-broadcast 1.1.8 與 w-serv-hapi 之建議書)
 
 - 情境:w-serv-hapi 回報前端停止後仍呼叫 getServerMethods 並發 error.下層兩者(w-serv-broadcast 1.1.8 之 clearBroadcast、w-sync-webdata 1.1.7 之 clearSync)於停止後皆不再派發事件,唯本套件前端無停止狀態——openOnce 觸發之 async 流程在每個 await 之後照常續行.
-- 事實:修正前之碼上以記憶體假通訊層重現 7 種情形(openOnce 內停止、getServerMethods 內停止、取時間戳在途成功／失敗、select 在途、只停其一);真 HTTP 以子行程量測:取得函數清單後停止前端再停伺服器,舊碼停止後 5 則 error、行程於伺服器停止後 11 秒才結束,新碼 0 則、3 毫秒結束;在途時才停止者新碼剩 w-converhp 自身 4 則(無中止能力,L17).
-- 做法:①包裝下層之停止函數(先設旗標再呼叫下層,同伺服端 Sync 包裝 clearSync 之形),閘門放在「呼叫使用端函數／發 error／送出本套件請求」之前一刻,並收斂到 callHook、emitError 兩個單一擁有者,其餘只在每個 await 或使用端回調之後檢查一次;②測試之主要觀察值是「送出之請求清單」(假通訊層記錄 sent)與各回調之呼叫次數,不只看 error——停止後續送之請求在 clearSync 之後是無作用的,只看事件會漏;③真 HTTP 驗收時 w-converhp 之 stop 走 hapi 預設 5 秒寬限,要製造「停止後在途請求失敗」須讓伺服端延遲超過 5 秒(本次以 getToken 於 getServerMethods 後改回 'slow'、伺服端 getUserIdByToken 對 'slow' 延遲 8 秒);行程結束時間以子行程之 `process.on('exit')` 量測,另掛 unref 之看門狗;④同一驗收腳本對新碼與修正前之 src 快照各跑一次,對照組才證明差異來自修正(腳本:2026-10-13 之 `tmp/upd118/acc-child.mjs`、`acc-run.mjs`,tmp 不入版控且可能已被清除,依本條重寫即可);⑤加閘門時連帶檢查「重建」:下層允許停止後於同一事件物件重建,本層只閘門而不移除監聽時,舊實體之監聽會先於新實體處理同一事件(本次 refreshTable 以字串拒絕新實體之取資料)——閘門與移除監聽要成對.
+- 事實:修正前之碼上以記憶體假通訊層重現 7 種情形(openOnce 內停止、getServerMethods 內停止、取時間戳在途成功／失敗、select 在途、只停其一);真 HTTP 以子行程量測:取得函數清單後停止前端再停伺服器,舊碼停止後 5 則 error、行程於伺服器停止後 11 秒才結束,新碼 0 則、3 毫秒結束;在途時才停止者新碼剩 w-conver-hapi 自身 4 則(無中止能力,L17).
+- 做法:①包裝下層之停止函數(先設旗標再呼叫下層,同伺服端 Sync 包裝 clearSync 之形),閘門放在「呼叫使用端函數／發 error／送出本套件請求」之前一刻,並收斂到 callHook、emitError 兩個單一擁有者,其餘只在每個 await 或使用端回調之後檢查一次;②測試之主要觀察值是「送出之請求清單」(假通訊層記錄 sent)與各回調之呼叫次數,不只看 error——停止後續送之請求在 clearSync 之後是無作用的,只看事件會漏;③真 HTTP 驗收時 w-conver-hapi 之 stop 走 hapi 預設 5 秒寬限,要製造「停止後在途請求失敗」須讓伺服端延遲超過 5 秒(本次以 getToken 於 getServerMethods 後改回 'slow'、伺服端 getUserIdByToken 對 'slow' 延遲 8 秒);行程結束時間以子行程之 `process.on('exit')` 量測,另掛 unref 之看門狗;④同一驗收腳本對新碼與修正前之 src 快照各跑一次,對照組才證明差異來自修正(腳本:2026-10-13 之 `tmp/upd118/acc-child.mjs`、`acc-run.mjs`,tmp 不入版控且可能已被清除,依本條重寫即可);⑤加閘門時連帶檢查「重建」:下層允許停止後於同一事件物件重建,本層只閘門而不移除監聽時,舊實體之監聽會先於新實體處理同一事件(本次 refreshTable 以字串拒絕新實體之取資料)——閘門與移除監聽要成對.
 - 補記(2026-10-13 第七輪):③之「伺服端延遲須超過 5 秒」以停伺服器製造失敗;中止生效後本套件在途請求於停止當下即結束,此前提不再需要——真 HTTP 停止驗收改以通訊物件 `timeout` 配伺服端延遲製造失敗、伺服器不停,已入 `npm test`(`test/api-clientStop.test.mjs`,見 E29、E32).
 
 ### E26 寫建議書前先查族內是否已有人提出(2026-10-13)
 
-- 事實:本套件之建議書第 2 點請「與 w-converhp 協調中止能力」,而 w-serv-hapi 已於其 repo 根目錄之 `建議w-converhp修正.md` 第 2 點提出同一件事.
+- 事實:本套件之建議書第 2 點請「與 w-conver-hapi 協調中止能力」,而 w-serv-hapi 已於其 repo 根目錄之 `建議w-conver-hapi修正.md` 第 2 點提出同一件事.
 - 做法:寫 `建議{套件名}修正.md` 之前先 `ls /c/opensrc/*/*/建議*.md`(深度限定,見 E13),已有者只在回報中引用並補自己之實測,不重複撰寫.
 
 ### E27 停止語意之獨立審查與變異測試(2026-10-13 第六輪)
@@ -157,7 +157,7 @@
 - 做法:用字對齊為 eventemitter3(例如 evem 或 WConverhpServer 所建立者),不要求下層去容納 Node 原生 EventEmitter.(2026-10-13 第六輪已改兩端 JSDoc 之 @param.)
 - 另:E19 對 w-serv-broadcast 之 clientId 的結論只涵蓋「冒用他人」;前端本來就能自訂自己的 clientId,以 `__proto__` 輪詢會使 w-serv-broadcast 1.1.7 之廣播對所有客戶端遺失(主控實測),屬 w-serv-broadcast 之缺陷,已列入其調整任務(1.1.8 已改以 Map 存放各 clientId 之佇列、非字串 clientId 拒絕,2026-10-13 讀其原始碼確認).
 
-## 六、停止與中止(2026-10-13 起,採用 w-converhp 2.1.8 之 opt.signal)
+## 六、停止與中止(2026-10-13 起,採用 w-conver-hapi 2.1.8 之 opt.signal)
 
 ### E28 建議書引用之實測可能早於本套件現版,先以現行碼重測該情境(2026-10-13 審計 run01)
 
@@ -168,20 +168,20 @@
 
 - 伺服端放父行程、前端放子行程:前端行程之自然結束時間(`process.on('exit')` 減停止時刻)才不會被伺服端之延遲計時器(例如 getUserIdByToken 對某 token 延遲數秒)拖住.
 - 子行程停止後不可再有自己之計時器:延後停伺服器等動作改由子行程印一行指令(`CMD stopServerIn 50`)交父行程排程,否則 exitDelay 量到的是自己的計時器(曾因此量到 3003ms 之假象).
-- 停止後之 error 依來源分類:字串＝w-converhp 每次嘗試失敗;`{msg:'[sys:polling] error'}`＝w-serv-broadcast;`{msg:'can not get table data: x'}`＝w-sync-webdata;w-converhp 之重試訊息經 console.log(攔截計數).另以伺服端之 execute 觀察者(不結算 pm)記錄停止後收到之請求.
+- 停止後之 error 依來源分類:字串＝w-conver-hapi 每次嘗試失敗;`{msg:'[sys:polling] error'}`＝w-serv-broadcast;`{msg:'can not get table data: x'}`＝w-sync-webdata;w-conver-hapi 之重試訊息經 console.log(攔截計數).另以伺服端之 execute 觀察者(不結算 pm)記錄停止後收到之請求.
 - 伺服器先停時輪詢幾乎必在重試鏈中(每條約 6 秒、間隔 2 秒且不重疊),「停止後 0 則」會被 w-serv-broadcast 1.1.8 之輪詢污染(C6:3 則、5980ms);要隔離本套件之請求,改以通訊物件 `timeout`(例如 1000ms)配伺服端延遲製造在途請求之失敗,伺服器不停、輪詢照常成功.此法亦適合正式測試(可共用測試伺服器與固定埠、不受 hapi stop 之 5 秒寬限影響).
 - 探針腳本:`./tmp/run01/probe/run.mjs`、`child.mjs`(tmp 可能已被清除,依本條重寫即可).
 
-### E30 本套件資料通道之錯誤不觸發 w-converhp 重試(2026-10-13)
+### E30 本套件資料通道之錯誤不觸發 w-conver-hapi 重試(2026-10-13)
 
-- 事實:`src/WServWebdataServerExec.mjs` 之各關卡失敗皆 `pm.resolve({ state: 'error', msg })`(例如 getUserIdByToken 拒絕 `:284`),w-converhp 視為成功回應(output 為 `{state:'error'}`),不重試、不發 error;前端 `executeShell` 才轉為 reject.
+- 事實:`src/WServWebdataServerExec.mjs` 之各關卡失敗皆 `pm.resolve({ state: 'error', msg })`(例如 getUserIdByToken 拒絕 `:284`),w-conver-hapi 視為成功回應(output 為 `{state:'error'}`),不重試、不發 error;前端 `executeShell` 才轉為 reject.
 - 做法:要製造「通訊物件重試與逐次 error」只能靠傳輸層失敗(連不上、逾時、斷線、5xx);以業務錯誤製造不出來.
 
 ### E31 中止之拒絕值與執行環境(2026-10-13 審計 run01)
 
-- 事實:`abort(reason)` 與 `signal.reason` 於 Node v17.2.0/v16.14.0 才有(Node 官方 globals 頁之版本表);不支援者 w-converhp 補 name 為 AbortError 之錯誤(`abortScope.mjs:21-33`).Node v24 下共用一個 AbortSignal 給 30 個並發呼叫不發 MaxListeners 警告(一般 EventTarget 11 個即警告;Node 文件載 AbortSignal 預設不警告).
+- 事實:`abort(reason)` 與 `signal.reason` 於 Node v17.2.0/v16.14.0 才有(Node 官方 globals 頁之版本表);不支援者 w-conver-hapi 補 name 為 AbortError 之錯誤(`abortScope.mjs:21-33`).Node v24 下共用一個 AbortSignal 給 30 個並發呼叫不發 MaxListeners 警告(一般 EventTarget 11 個即警告;Node 文件載 AbortSignal 預設不警告).
 - 做法:要讓「停止」之拒絕值與其他停止路徑一致,用 `abort(msgStop)`;不要在 catch 以停止狀態一律改寫拒絕值(P1n)——通訊物件不支援 opt.signal 時,會把停止後之真實失敗改寫掉(既有測試「select在途時停止」之只 clearBroadcast 子情境即紅).
-- 另:新增參數(如 execute 之第 4 參數)時,既有假通訊層若只取前幾個參數,既有測試在新碼上會全綠而看不到變更(本次 95 條全綠).**但不要把該假通訊層整體改成依新契約**:它正代表「不支援新參數之通訊物件」(w-converhp ≤2.1.7、族內 w-converws、w-conversi 之 execute 皆 3 參數),既有閘門(`:313`、`:369`、callHook 入口)只靠它觀察——獨立複審之變異實測顯示整體改寫後此三閘門之變異 22/22 全綠存活.作法:兩種假通訊層並存(舊者守閘門、新者驗新行為),共用之輔助移至 `test/tools/`,改完重跑變異確認每個閘門各至少紅 1 條(同 E27 ②).
+- 另:新增參數(如 execute 之第 4 參數)時,既有假通訊層若只取前幾個參數,既有測試在新碼上會全綠而看不到變更(本次 95 條全綠).**但不要把該假通訊層整體改成依新契約**:它正代表「不支援新參數之通訊物件」(w-conver-hapi ≤2.1.7、族內 w-conver-ws、w-conver-socketio 之 execute 皆 3 參數),既有閘門(`:313`、`:369`、callHook 入口)只靠它觀察——獨立複審之變異實測顯示整體改寫後此三閘門之變異 22/22 全綠存活.作法:兩種假通訊層並存(舊者守閘門、新者驗新行為),共用之輔助移至 `test/tools/`,改完重跑變異確認每個閘門各至少紅 1 條(同 E27 ②).
 - 另:`test/unit-WServWebdataClient.test.mjs` 單獨即約 1m13s,為 `npm test` 之最長檔(2026-10-13 實測);新增之長時測試另立新檔才不拉長總時.
 
 ### E32 中止之實作、雙假通訊層與變異驗證(2026-10-13 第七輪)
@@ -239,7 +239,7 @@
 
 ### E42 系統函數之身分關卡與輪詢(2026-10-24,webdata-run01,w-serv-broadcast 1.1.11)
 
-- 事實:①`[sys:polling]` 輸入為 `{ clientId, __sysToken__ }`,不是資料通道之 `{ __sysInputArgs__, __sysToken__ }`,由 w-serv-broadcast 在資料通道之前處理,審計(inv01)時完全不經 `getUserIdByToken`;1.1.11 起其 `opt.verifyPolling`(伺服端,嚴格回傳 `true` 才放行,其他值、拋錯、reject 一律以固定訊息 `[sys:polling] permission denied` 拒絕,原因只經其 error 事件 `{msg, err}`)與前端 `opt.getToken`(每輪輪詢前呼叫,放於 `__sysToken__`)即為正式鉤子,本套件不再取出其 execute 監聽(審計原型之作法已棄).②有鉤子時其回覆為非同步,同一事件物件上於其後註冊且同步回應 `[sys:polling]` 之監聽(本套件 Exec 原會回 invalid token/invalid input)會搶先結算,故 Exec 須略過(E05).③clientId 由前端自訂,不綁定身分則知道他人 clientId 者可取走其佇列之廣播;綁定 = 首次放行時記 clientId→userId,生命週期同在線身分(clientLeave 解除,clearBroadcast 清除),被拒絕之輪詢不建立或刷新.④w-serv-broadcast 之 error 派發經 1ms 計時器、clientEnter 經在線偵測(50ms),測試斷言事件前須等待(單元測試輪詢輔助等 120ms).⑤真 HTTP 下前端 `error` 事件混雜 w-converhp 每次嘗試失敗之字串(如 `[sys:polling] permission denied`)與 w-serv-broadcast 之 `{msg:'[sys:polling] error', err}`,斷言以 `msg` 找特定來源(同 E24 ④).⑥前端 `WServWebdataClient` 的 `getToken` 直接交給 w-serv-broadcast 前端,輪詢每輪亦呼叫之;測試輔具 `genRun` 的 `nToken` 於通訊物件見輪詢時扣回,各〈停止〉測試之語意不變.
+- 事實:①`[sys:polling]` 輸入為 `{ clientId, __sysToken__ }`,不是資料通道之 `{ __sysInputArgs__, __sysToken__ }`,由 w-serv-broadcast 在資料通道之前處理,審計(inv01)時完全不經 `getUserIdByToken`;1.1.11 起其 `opt.verifyPolling`(伺服端,嚴格回傳 `true` 才放行,其他值、拋錯、reject 一律以固定訊息 `[sys:polling] permission denied` 拒絕,原因只經其 error 事件 `{msg, err}`)與前端 `opt.getToken`(每輪輪詢前呼叫,放於 `__sysToken__`)即為正式鉤子,本套件不再取出其 execute 監聽(審計原型之作法已棄).②有鉤子時其回覆為非同步,同一事件物件上於其後註冊且同步回應 `[sys:polling]` 之監聽(本套件 Exec 原會回 invalid token/invalid input)會搶先結算,故 Exec 須略過(E05).③clientId 由前端自訂,不綁定身分則知道他人 clientId 者可取走其佇列之廣播;綁定 = 首次放行時記 clientId→userId,生命週期同在線身分(clientLeave 解除,clearBroadcast 清除),被拒絕之輪詢不建立或刷新.④w-serv-broadcast 之 error 派發經 1ms 計時器、clientEnter 經在線偵測(50ms),測試斷言事件前須等待(單元測試輪詢輔助等 120ms).⑤真 HTTP 下前端 `error` 事件混雜 w-conver-hapi 每次嘗試失敗之字串(如 `[sys:polling] permission denied`)與 w-serv-broadcast 之 `{msg:'[sys:polling] error', err}`,斷言以 `msg` 找特定來源(同 E24 ④).⑥前端 `WServWebdataClient` 的 `getToken` 直接交給 w-serv-broadcast 前端,輪詢每輪亦呼叫之;測試輔具 `genRun` 的 `nToken` 於通訊物件見輪詢時扣回,各〈停止〉測試之語意不變.
 - 做法:①新增「系統函數 × token 狀態 × sysFuncsPublic 設定」之表驅動測試時,預期值寫成人工列出之 pub 表(不由程式推導),避免與實作互為同義反覆.②輪詢之身分關卡獨立成 `src/genPollingGate.mjs`(鉤子與綁定同處),可直接單元測試其綁定/解除/停止;伺服端組裝處(WServWebdataServer)只接線.③變異驗證(於 `./tmp` 副本逐一施變異,不動 repo 之 src):拿掉鉤子注入、拿掉歸屬檢查、sysFuncsPublic 全公開,以及其他項,結果見帳本〈測試對照〉.變異腳本之坑:a.`find` 若只是原行之**前綴**,取代後尾端殘留文字會變成程式碼(如行尾註解被切掉)而造成語法錯誤,變異「被抓到」只是載入失敗——腳本須於施變異後 `node --check`,find 取整行;b.CRLF 檔(本套件僅 `WServWebdataClient.mjs` 為 CRLF,其餘 LF)之多行 find 須轉換換行;c.bash 的 `grep -c $'\r'` 在此環境不可靠,換行判斷用 node 讀檔數 `\r\n`.
 - 事實(外審 sol,2026-10-24,12 條):屬實並改碼 2 條(sysFuncsPublic 須先取快照再檢查——自訂迭代器使索引檢查與展開不同〔#4〕;clientLeave 監聽須在 try 內註冊,註冊失敗時由 catch 停止已建構之廣播〔#6〕)、改設計 1 條(輪詢「無 token 鍵不反查」之例外與「反查 reject 一律拒絕」不一致,改為無鍵以空字串反查,每輪恰 1 次〔#3〕)、補測試 6 條(預設 getUserIdByToken 實際呼叫三系統函數〔#7〕、同一他人身分連續被拒不得誤刪原綁定〔#8〕、falsy 拒絕值〔#9〕、sysFuncsPublic 8 個子集〔#10〕、任意字串 clientId 與大小寫〔#12〕、非字串 token〔#1〕)、修既有測試 1 條(#11,見下)、文件限定 1 條(歸屬為先到先綁〔#5〕)、實測屬實並記為已知限制 1 條(#2,離線後至佇列被修剪前〔≤1 秒〕他人可重新綁定並取得離線者遺留之廣播,見 L22 ③,根治在 w-serv-broadcast).
 - 做法(#11 的教訓):以「第 N 次 getToken 呼叫」製造時序的既有測試(綁定前廣播),下層新增呼叫 getToken 之處(輪詢每輪)後會**默默失去原本要製造的情境而仍綠**;凡以呼叫次數計時序之測試,下層行為變動後須以變異(拿掉被守護之閘門)確認仍會紅.
@@ -263,7 +263,7 @@
 - 同步技術(`test/tools/tracer.mjs`):①肯定部分「等第 N 個事件」(`wait(cond, n, from)`,或狀態條件 `until(fn)` 於每則事件後檢查);②否定斷言(「停止後不再 X」)先等該鏈最後一個肯定事件,再 `drain()`——`flush()`(setImmediate)讓微任務鏈跑完,再各層一個 1ms 真實計時器:同為 1ms 之計時器依建立順序觸發,其後建立者必晚於已排定者,與負載無關;③**停止時機以因果而非等待**:停止於「請求送出」事件(`wait({type:'exec'}).then(stop)`)、於 getToken 呼叫內、或於回調被呼叫當下,取代 `setTimeout(stop, 50)`;④製造競態亦用因果:取函數清單的 token 等到前端收到(並略過)推播才放行,取代 `sleep(3500)` 配 `setTimeout 2400` 排序(負載下可能顛倒).
 - 陷阱:a.**測試輔具對被測物回傳之 promise 掛 `.then` 即視為已處理**,會掩蓋本套件漏接 rejection 之缺陷(unit-diaglog 以 `run` 配 `Promise.reject` 之 getToken 並斷言無 unhandledRejection),故 `run` 不對 getToken／execute 回傳值掛任何處理,假通訊層自行記 `exec`／`execEnd`,測試自備之 getToken 自記 `tokenEnd`;b.同一假通訊層上重建(停止後再 `run`)時,若兩個 `log.tr` 共用同一記錄器,`wait(hook)` 會被舊實體之事件立即滿足——改為假通訊層維護訂閱者(`__subs`),每個 `run` 訂閱自己的記錄器;c.wsemi `alive` 以 `key in q` 判斷是否已在線,名稱為 `Object.prototype` 屬性者(`constructor`、`toString`、`__proto__`…)不發 `enter`(下層行為),`poll` 輔助不可無條件等 enter;d.`prune` 每秒一次,場景短於 1 秒不會有 prune,要斷言它須在停止前等到;e.`WServWebdataClient.mjs` 為 CRLF 檔,以字串植入變異時須把 `\n` 轉 `\r\n`;f.`npm i` 會替 `package.json` 補檔尾換行(diff 多一行);g.多個互不相干之情境(P3／P4 五種回調×多值)以 `Promise.all` 並行,一次等同一個首輪輪詢之時間.
 - **最大失誤(2026-10-29)**:把「排鎖＋基準＋全套＋後測」放進單一**背景指令**,其 `timeout` 取上限 7200000ms,但該計時**含排鎖等待**(約 30 分),基準跑到第 90 分鐘(重度阻塞第 5 輪)時被終止,獨佔鎖隨之失去(殘留鎖以 `quiet-run --release-stale` 回收),他套件之獨佔任務已排在前面,後測輪不到.處置:排鎖與長任務一律 detached 行程(`spawn(..., { detached: true })` 或 `nohup`)並以結果檔分段等待,不掛在有時限之背景指令上(技能 role-handler-for-schedule-session);**一把獨佔鎖內須排滿所有需要獨佔之階段(基準、後測、變異、補充實驗),因為鎖一放,他套件之獨佔任務(可達 1.5 小時)就排在前面**.基準期間不跑任何他項(含冒煙、eslint),否則干擾自己之基準(本次基準期間未取鎖跑了數次冒煙,基準數字視為偏悲觀);要在基準前驗證改寫之測試,應在排獨佔鎖**之前**先以共享鎖(`--lock`)跑完,再排獨佔基準.
-- 排鎖與負載試驗之作法:排鎖可達一小時以上,故先取動工前快照(`./tmp/tm-servwebdata/base/`:src、test、舊版 `w-serv-broadcast`／`w-sync-webdata`／`w-converhp`／`wsemi`／`w-orm-lowdb` 之 node_modules 複本,其餘第三方相依取自 repo 根),把「基準→全套→後測」寫成單一獨佔鎖內之階段腳本(`stages.mjs`,於取得鎖時才讀 `ctl.json` 決定做哪些階段),排鎖期間完成實作;全套不綠則略過後測;本機 8 核,每輪(7 檔 166 案)約 5.5 分.`loadTrial.mjs` 加 `exitLagMs`(報告寫出至行程結束之間隔)以判定測完是否自行結束.
+- 排鎖與負載試驗之作法:排鎖可達一小時以上,故先取動工前快照(`./tmp/tm-servwebdata/base/`:src、test、舊版 `w-serv-broadcast`／`w-sync-webdata`／`w-conver-hapi`／`wsemi`／`w-orm-lowdb` 之 node_modules 複本,其餘第三方相依取自 repo 根),把「基準→全套→後測」寫成單一獨佔鎖內之階段腳本(`stages.mjs`,於取得鎖時才讀 `ctl.json` 決定做哪些階段),排鎖期間完成實作;全套不綠則略過後測;本機 8 核,每輪(7 檔 166 案)約 5.5 分.`loadTrial.mjs` 加 `exitLagMs`(報告寫出至行程結束之間隔)以判定測完是否自行結束.
 
 ### E46 診斷輸出與遮罩遷移至 wsemi 共用模組(2026-10-29,mig-webdata,排程第 161 項)
 

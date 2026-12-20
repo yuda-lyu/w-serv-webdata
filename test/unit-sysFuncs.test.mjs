@@ -8,7 +8,7 @@ import genPollingGate from '../src/genPollingGate.mjs'
 import { genTracer, flush, drain } from './tools/tracer.mjs'
 
 
-//以evem建構(不開網路), 模擬w-converhp派發execute事件, 驗證系統函數([sys:getFuncList]、[sys:getTableTags]、[sys:polling])之身分關卡:
+//以evem建構(不開網路), 模擬w-conver-hapi派發execute事件, 驗證系統函數([sys:getFuncList]、[sys:getTableTags]、[sys:polling])之身分關卡:
 //同步以事件(mk所建之實體以opt.onTrace轉交w-serv-broadcast伺服端, 事件記於tr)而非等待毫秒: 請求結算後, 等本套件與w-serv-broadcast已排定之事件(1ms脫勾派發)皆送達(emit與deliver成對)、
 //  輪詢放行者等在線偵測發出該clientId之enter(早於clientEnter之排定); 見exec、poll
 //  依據: 使用者身分驗證原則(C:\opensrcOper\dspec\使用者身分驗證原則.md)第二節7「系統函數:只回公開資訊者(函數名稱清單)可公開, 會回資料或改變狀態者須身分」與第二節2「getUserIdByToken即驗證身分之步驟」;
@@ -133,7 +133,7 @@ describe('unit-sysFuncs', function() {
         return { inst, calls, errs, enters, cnt, nTags }
     }
 
-    //exec, 模擬w-converhp派發execute事件(資料通道之協定: __sysToken__與__sysInputArgs__), 回傳回應
+    //exec, 模擬w-conver-hapi派發execute事件(資料通道之協定: __sysToken__與__sysInputArgs__), 回傳回應
     let exec = async (inst, func, args = [], token = 'tokU1') => {
         let pm = genPm()
         inst.emit('execute', func, { __sysToken__: token, __sysInputArgs__: args }, pm)

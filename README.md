@@ -13,7 +13,7 @@ An operator for data control and synchronization between nodejs and browser.
 
 ## 何時用 / 不適用
 - 適用:
-  - 已有通訊物件(例如 `w-converhp`),要讓前端像呼叫函數一樣呼叫後端函數(`kpFunExt`)
+  - 已有通訊物件(例如 `w-conver-hapi`),要讓前端像呼叫函數一樣呼叫後端函數(`kpFunExt`)
   - 要讓前端經 `authorizeExec` 授權操作資料表(`useDbOrm`、`kpOrm`);經 `kpOrm` 之ORM實例寫入 `tableNamesSync` 所列之表時,前端自動收到最新資料(前端須有該表之 `select` 權限)
 - 不適用:
   - 要連同Hapi伺服器一次建好:用 `w-serv-hapi`
@@ -51,7 +51,7 @@ An operator for data control and synchronization between nodejs and browser.
 * find 檢核依方法名精確比對 `select` 與 `delAll`(大小寫、空白皆視為不同名)；`methodsExec` 若列入文件所列以外之方法名(例如 w-orm-* 另有之帶條件方法)，其 `input` 不經檢核，須由 `authorizeExec` 或自訂之 `operOrm` 把關，建議只列文件所列之方法。
 
 ## Identity verification
-身分驗證責任：本套件不驗證 token，只於各關卡呼叫使用方注入之函數；未注入時之預設為放行或無身分(`getUserIdByToken` 預設回空字串，`sysFuncsPublic` 預設三者皆公開以相容已發布之前端元件，建議使用端改用帶 token 之前端元件後設為只公開函數名稱清單)。使用方須自行完整驗證——通訊層(例如 w-converhp 之 `verifyConn`)驗連線之 token(含本系統使用者存在、啟用、部署方授權)；`getUserIdByToken` 反查執行身分，**即驗證身分之步驟**，須與通訊層同等完整(token 有效、本系統使用者存在且啟用、部署方授權)，**不可只解碼或只查 id**；`authorizeExec` 授權表操作(預設拒絕)；`apis` 路由與 `kpFunExt` 各自把關，含函數層級之角色或成員檢查。
+身分驗證責任：本套件不驗證 token，只於各關卡呼叫使用方注入之函數；未注入時之預設為放行或無身分(`getUserIdByToken` 預設回空字串，`sysFuncsPublic` 預設三者皆公開以相容已發布之前端元件，建議使用端改用帶 token 之前端元件後設為只公開函數名稱清單)。使用方須自行完整驗證——通訊層(例如 w-conver-hapi 之 `verifyConn`)驗連線之 token(含本系統使用者存在、啟用、部署方授權)；`getUserIdByToken` 反查執行身分，**即驗證身分之步驟**，須與通訊層同等完整(token 有效、本系統使用者存在且啟用、部署方授權)，**不可只解碼或只查 id**；`authorizeExec` 授權表操作(預設拒絕)；`apis` 路由與 `kpFunExt` 各自把關，含函數層級之角色或成員檢查。
 
 ## Data channel: system functions
 資料通道有三個系統函數，依作用分類(只回公開資訊者可公開；會回資料或改變狀態者須身分)：
@@ -151,7 +151,7 @@ npm i w-serv-webdata
 ```alias
 // import fs from 'fs'
 import _ from 'lodash-es'
-import WConverhpServer from 'w-converhp/src/WConverhpServer.mjs'
+import WConverhpServer from 'w-conver-hapi/src/WConverhpServer.mjs'
 // import WOrm from 'w-orm-mongodb/src/WOrmMongodb.mjs' //自行選擇引用ORM
 import WOrm from 'w-orm-lowdb/src/WOrmLowdb.mjs' //自行選擇引用ORM
 import WServWebdataServer from './src/WServWebdataServer.mjs'
@@ -437,7 +437,7 @@ setTimeout(() => {
 #### Example for w-serv-webdata-client in node.js:
 > **Link:** [[dev source code](https://github.com/yuda-lyu/w-serv-webdata/blob/master/srv.mjs)]
 ```alias
-import WConverhpClient from 'w-converhp/src/WConverhpClient.mjs' //編譯後axios不適合執行於nodejs, 故需引用原程式碼執行
+import WConverhpClient from 'w-conver-hapi/src/WConverhpClient.mjs' //編譯後axios不適合執行於nodejs, 故需引用原程式碼執行
 import WServWebdataClient from './src/WServWebdataClient.mjs'
 
 let ms = []
@@ -578,7 +578,7 @@ Add script for w-serv-webdata-client.
 #### Example for w-serv-webdata-client in web:
 > **Link:** [[dev source code](https://github.com/yuda-lyu/w-serv-webdata/blob/master/web.html)]
 ```alias
-<script src="https://yuda-lyu.github.io/w-converhp/dist/w-converhp-client.umd.js"></script>
+<script src="https://yuda-lyu.github.io/w-conver-hapi/dist/w-converhp-client.umd.js"></script>
 <script src="https://yuda-lyu.github.io/w-serv-webdata/dist/w-serv-webdata-client.umd.js"></script>
 
 let ms = []
@@ -703,11 +703,11 @@ setTimeout(() => {
 ```
 
 ## 用法
-伺服端與前端寫於同一支ES module,以Node.js執行;通訊層用 `w-converhp`、資料庫用 `w-orm-lowdb`(皆須另行安裝),占用本機8080埠,並於工作目錄寫出 `db.json`、`tableTags.json` 與 `uploadTemp` 資料夾.
+伺服端與前端寫於同一支ES module,以Node.js執行;通訊層用 `w-conver-hapi`、資料庫用 `w-orm-lowdb`(皆須另行安裝),占用本機8080埠,並於工作目錄寫出 `db.json`、`tableTags.json` 與 `uploadTemp` 資料夾.
 
 ```alias
-import WConverhpServer from 'w-converhp/src/WConverhpServer.mjs'
-import WConverhpClient from 'w-converhp/src/WConverhpClient.mjs'
+import WConverhpServer from 'w-conver-hapi/src/WConverhpServer.mjs'
+import WConverhpClient from 'w-conver-hapi/src/WConverhpClient.mjs'
 import WOrm from 'w-orm-lowdb/src/WOrmLowdb.mjs'
 import WServWebdataServer from 'w-serv-webdata/src/WServWebdataServer.mjs'
 import WServWebdataClient from 'w-serv-webdata/src/WServWebdataClient.mjs'

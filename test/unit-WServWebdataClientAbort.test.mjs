@@ -5,8 +5,8 @@ import WServWebdataClient from '../src/WServWebdataClient.mjs'
 import { drain, extraHooks, zeros, genRun, linkCtl, linkSig } from './tools/clientHarness.mjs'
 
 
-//前端停止時中止本套件自身之在途請求(R14 ②③④⑥⑦, 2026-10-13第七輪, w-converhp 2.1.8之opt.signal), 以記憶體假通訊層相連(不開埠)
-//中止之行為以linkSig(依w-converhp 2.1.8之契約處理opt.signal)驗證; 先於本套件註冊之使用端監聽內停止之閘門以linkCtl(不支援opt.signal之通訊物件)驗證
+//前端停止時中止本套件自身之在途請求(R14 ②③④⑥⑦, 2026-10-13第七輪, w-conver-hapi 2.1.8之opt.signal), 以記憶體假通訊層相連(不開埠)
+//中止之行為以linkSig(依w-conver-hapi 2.1.8之契約處理opt.signal)驗證; 先於本套件註冊之使用端監聽內停止之閘門以linkCtl(不支援opt.signal之通訊物件)驗證
 //同步一律以事件(log.tr, 見./tools/clientHarness.mjs與unit-WServWebdataClient之說明), 不以等待毫秒; 否定斷言前以drain讓已排定之微任務與1ms脫勾派發跑完
 describe('unit-WServWebdataClientAbort', function() {
 
@@ -24,7 +24,7 @@ describe('unit-WServWebdataClientAbort', function() {
     //msgStop, 停止之拒絕值(等待getToken期間停止、refreshTable內停止與中止之reason同一值)
     let msgStop = 'stopped by clearBroadcast or clearSync'
 
-    //isSignal, 以鴨子型別判定AbortSignal(同w-converhp之isAbortSignal)
+    //isSignal, 以鴨子型別判定AbortSignal(同w-conver-hapi之isAbortSignal)
     let isSignal = (v) => {
         return v !== null && typeof v === 'object' && typeof v.aborted === 'boolean' && typeof v.addEventListener === 'function'
     }
