@@ -1,15 +1,15 @@
 {
   "name": "w-serv-webdata",
-  "version": "1.1.99",
+  "version": "1.1.100",
   "description": "供前端呼叫後端函數、操作資料表並同步表資料之資料通道套件",
   "main": "dist/w-serv-webdata-server.umd.js",
   "dependencies": {
-    "w-serv-broadcast": "^1.1.86",
+    "w-serv-broadcast": "^1.1.87",
     "w-sync-webdata": "^1.1.76",
     "wsemi": "^1.9.120"
   },
   "devDependencies": {
-    "w-conver-hapi": "^2.1.84",
+    "w-conver-hapi": "^2.1.85",
     "w-orm-lowdb": "^1.0.113",
     "w-package-tools": "^1.1.41"
   },
