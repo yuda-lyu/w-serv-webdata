@@ -768,10 +768,11 @@ let cli = new WServWebdataClient(new WConverhpClient({ url: 'http://localhost:80
 * **新選項 `sysFuncsPublic`，預設三者皆公開(與升級前行為相同，既有部署不必改設定)**：已發布之前端元件其輪詢不帶 token，預設收緊會使其即時同步失效、未登入頁(如 w-web-sso 登入頁)不可用；框架預設多為放行，使用方須自行設定。與舊前端元件(輪詢輸入恰為 `{ clientId }`)組合時，綁定、同步、輪詢皆正常，該輪詢不反查。
 * **建議**：使用端將前端改用本版元件(輪詢帶 `__sysToken__`)的同一版本中，將伺服端設為 `sysFuncsPublic: ['[sys:getFuncList]']`，使無身分者取不到同步表時間戳與廣播；此嚴格設定下，`[sys:getTableTags]`、`[sys:polling]` 須 `getUserIdByToken` 得非空字串，否則 `permission denied`，且未帶 token 之舊前端元件被拒絕(空身分)。
 * **未登入須能進登入頁者(如 w-web-sso)**：維持預設，或顯式列出 `['[sys:getFuncList]', '[sys:getTableTags]', '[sys:polling]']`；若採嚴格設定，前端會因輪詢被拒絕而無法綁定 `$fapi`，伺服端會見到 error 事件(`func` 為 `[sys:getTableTags]`，或 `msg` 為 `[sys:polling] permission denied`)。
-* **前端輪詢亦帶 token**：`getToken` 於輪詢亦被呼叫(約每 2 秒一次，每輪重新取得)；伺服端對帶 token 之輪詢每輪多一次 `getUserIdByToken`(快取與撤銷延遲之取捨由使用方決定，本套件不快取)。
+* **前端輪詢亦帶 token**：`getToken` 於輪詢亦被呼叫(建構後立即一次，其後約每 2 秒一次，每輪重新取得)；伺服端對帶 token 之輪詢每輪多一次 `getUserIdByToken`(快取與撤銷延遲之取捨由使用方決定，本套件不快取)。
 * **相依 w-serv-broadcast 升為 `^1.1.11`**：輪詢由其 `verifyPolling` 與前端 `getToken` 鉤子驗證，資料通道對運作中之輪詢只略過；`execute` 監聽器仍為廣播與資料通道各 1 個。
 * **`getUserIdByToken` 即驗證身分之步驟**：須完整驗證(token 有效、本系統使用者存在且啟用、部署方授權)，不可只解碼或只查 id；拒絕以 reject 表達。
 * **輪詢之 `clientId` 歸屬**：不同身分輪詢同一 `clientId` 被拒絕；前端登出再以他人登入時，若 `clientId` 未變(通訊物件上自訂 `clientId` 或未重建前端)，輪詢被拒絕至舊綁定逾時(約 10 秒)，重建前端(新 `clientId`)則無此延遲。
+* **相依 w-serv-broadcast 升為 `^1.1.84`：前端建構後立即輪詢一次**(於建構子回傳後之計時器階段發出，其後照約 2 秒之週期)，`openOnce`、取函數清單與資料同步早約一個週期；**監聽須於 `new` 之後同步掛上**。首輪即呼叫 `getToken`，故**建構時 token 須已可取得**(例如登入後才建構，或使用 w-serv-hapi 之 `useWaitToken: true`)，或 `getToken` 回傳於 token 備妥時才 resolve 之 `Promise`(首輪即等候其結果，期間不另發輪詢；永不 resolve 者不會連線)，否則首輪帶空字串：伺服端拒絕空身分者(嚴格設定，或 `getUserIdByToken` 對空字串 reject)拒絕該輪並發出一則 `[sys:polling] error`，下一輪起帶 token 即放行；伺服端公開輪詢且 `getUserIdByToken` 對空字串得空字串、對有效 token 得非空 userId 者，首輪匿名放行並綁定 `clientId`，其後帶 token 之輪詢被拒絕至在線逾時(約 10 秒)，期間後端之廣播(含同步表時間戳)遺失且恢復後不補，須待下一次變更；`getUserIdByToken` 恆回空字串者(如 w-web-sso)不受影響。
 * 未變：表操作與 `kpFunExt` 之空 userId 語意(交 `authorizeExec` 或函數自行把關)。
 
 ## Documentation

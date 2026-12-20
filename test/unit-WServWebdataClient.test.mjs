@@ -11,8 +11,8 @@ import { sleep, drain, extraHooks, zeros, genRun, linkCtl } from './tools/client
 //前端與後端以記憶體假通訊層相連(不開埠, 以JSON複製模擬序列化), 驗證前端之設定檢查、綁定前之同步廣播、refreshTable各路徑之結束與回調函數之隔離
 //停止之各條用linkCtl(不支援opt.signal之通訊物件, 守停止閘門); 中止(opt.signal)之行為見unit-WServWebdataClientAbort
 //同步一律以事件(log.tr: opt.onTrace轉交w-serv-broadcast前端之事件與測試輔助之hook、error、exec、execEnd事件, 見./tools/clientHarness.mjs; 自備之getToken以tokenEnd記錄非同步之結束), 不以等待毫秒:
-//  肯定部分等第N個事件(輪詢首輪結果於約2秒時, 其後鏈上各請求皆由事件接續); 否定部分(「停止後不再X」)等該鏈上最後一個肯定事件後以drain讓已排定之微任務與1ms脫勾派發跑完再斷言
-//  「首輪輪詢成功前停止」一條無事件可等(停止後輪詢計時器已清除), 保留觀察窗, 窗長大於輪詢間隔2秒; 計時器依到期時間排序, 缺陷版之輪詢必早於窗結束, 與負載無關
+//  肯定部分等第N個事件(輪詢首輪於建構子回傳後之計時器階段立即發出〔w-serv-broadcast 1.1.84起, 原為建構後約2秒〕, 其後鏈上各請求皆由事件接續); 否定部分(「停止後不再X」)等該鏈上最後一個肯定事件後以drain讓已排定之微任務與1ms脫勾派發跑完再斷言
+//  「首輪輪詢發出前停止」一條無事件可等(停止後首輪與週期之計時器皆已清除), 保留觀察窗, 窗長大於輪詢間隔2秒; 計時器依到期時間排序, 缺陷版之輪詢(首輪之計時器或週期之計時器未清除)必早於窗結束, 與負載無關
 describe('unit-WServWebdataClient', function() {
 
     //fdTmp, 本測試暫存檔之專用資料夾, 測完即刪
@@ -184,7 +184,7 @@ describe('unit-WServWebdataClient', function() {
             log = run(linkServer(srv), {
                 getToken: () => {
                     nTok++
-                    //w-serv-broadcast 1.1.11起輪詢每輪亦呼叫getToken: 第1次為首輪輪詢(約2秒時), 第2次才是其後的取函數清單
+                    //w-serv-broadcast 1.1.11起輪詢每輪亦呼叫getToken: 第1次為首輪輪詢(1.1.84起於建構子回傳後之計時器階段, 原約2秒時), 第2次才是其後的取函數清單
                     if (nTok === 2) {
                         //取函數清單變慢: 其結果等到前端收到(並略過)推播才放行, 使「推播於綁定完成前送達」由因果而非時間決定(原以sleep(3500)與setTimeout 2400排序, 負載下可能顛倒)
                         return log.tr.wait({ type: 'deliver', name: 'broadcast' }).then(() => 'tok')
@@ -271,7 +271,7 @@ describe('unit-WServWebdataClient', function() {
 
     describe('停止', function() {
 
-        //R50: 首次輪詢成功前即停止者不送出任何請求、不呼叫回調函數(行為鎖定: w-serv-broadcast 1.1.8之clearBroadcast清除輪詢計時器)
+        //R50: 首次輪詢成功前即停止者不送出任何請求、不呼叫回調函數(行為鎖定: w-serv-broadcast 1.1.8之clearBroadcast清除輪詢計時器; 1.1.84起另清除建構後立即輪詢之首輪計時器, 建構子回傳後同步停止者首輪不發出)
         it('首次輪詢成功前停止時不送出任何請求', async function() {
             this.timeout(20000)
             let { cl, sent } = linkCtl()
@@ -279,7 +279,7 @@ describe('unit-WServWebdataClient', function() {
             log.cl.clearBroadcast()
             log.cl.clearSync()
             assert.strict.equal(log.tr.count({ type: 'stop' }), 1, '停止事件') //肯定部分以事件判定
-            await sleep(2600) //否定觀察窗(窗長大於輪詢間隔2秒; 缺陷版之輪詢計時器到期早於窗結束, 其請求同步送出, 與負載無關)
+            await sleep(2600) //否定觀察窗(窗長大於輪詢間隔2秒; 缺陷版之首輪計時器或週期計時器到期早於窗結束, 其請求同步送出, 與負載無關)
             assert.strict.equal(log.tr.count({ type: 'tick' }), 0, '停止後輪詢計時器不再觸發')
             assert.strict.deepEqual(sent, [])
             assert.strict.deepEqual(log.hooks, zeros())

@@ -271,7 +271,8 @@
   - ③前端時序測試之假通訊層與輔具(`test/tools/clientHarness.mjs`):`run` 把 `opt.onTrace` 與輔具自身事件記入 `log.tr`(每個 `run` 一個記錄器)——`hook`(回調被呼叫,呼叫前記錄)、`error`、`exec`／`execEnd`(假通訊層 `linkCtl`／`linkSig` 收到請求／回應或被中止,經其訂閱者清單 `__subs` 轉給各 `run` 之記錄器,同一通訊物件重建者不混入舊實體之事件);`linkCtl`、`linkSig` 另回傳自己的 `tr`,供不經 `run` 之測試等 `sent`、`inputs` 之狀態.**輔具不對 getToken 與 execute 回傳之 promise 掛任何處理**(掛了即視為已處理,會掩蓋本套件漏接 rejection 之缺陷),非同步 getToken 之結束由測試自備之實作記 `tokenEnd`.肯定部分等事件,**停止後之否定斷言**等該鏈最後一個肯定事件後 `drain`;**停止時機以因果(請求送出、getToken 呼叫、回調被呼叫)而非 `setTimeout(…, 50)`**.
   - ④伺服端時序測試:`unit-sysFuncs` 之 `exec`／`poll` 於請求結算後等已排定之事件送達(`emit` 與 `deliver` 成對,輪詢放行者另等在線偵測之 `alive enter`;名稱為 `Object.prototype` 屬性者〔`constructor`、`__proto__` 等〕wsemi `alive` 以 `in` 判斷而不發 enter,為下層行為,改由 `drain` 涵蓋);`api-*` 伺服器就緒等 `WConverhpServer` 之 `ready`(w-converhp 2.1.12 起,恆 resolve 之 `Promise<boolean>`),不以固定等待;`waitFor` 為狀態條件(`tr.until`),上限只防懸置.
   - ⑤每個加 `onTrace` 之自有函數(前端、伺服端)有 P3／P4 案:`test/unit-trace-client.test.mjs`、`test/unit-trace-server.test.mjs`——五種回調(未傳、紀錄器、拋錯、回傳 rejection〔含 async 函數拋錯〕、非函數〔字串、數字、物件、true、null〕)同一情境結果相同且無 unhandledRejection;事件凍結、欄位原始值、`this` 為 undefined、種類皆屬 w-serv-broadcast(不含 w-sync-webdata 事件)、`report` 原樣轉交.
-  - ⑥保留之真實時間:`unit-WServWebdataClient`〈首次輪詢成功前停止〉為**否定觀察窗**(2.6 秒,大於輪詢間隔 2 秒;缺陷版之輪詢計時器到期早於窗結束,與負載無關,另斷言 `stop` 事件與 `tick` 為 0);`unit-sysFuncs`〈在線逾時回收後解除綁定〉為 10 秒在線逾時(等 `clientLeave` 事件,時間即規格,未改假時鐘);`unit-WServWebdataServer` 三處 `sleep(300)` 為 w-sync-webdata 合併窗口之否定觀察窗(其 `onTrace` 未轉交,未列入明細表);`api-servdata` 之 14／15 秒為範例回歸(時間即範例行為,未列入明細表).
+  - ⑥保留之真實時間:`unit-WServWebdataClient`〈首次輪詢成功前停止〉為**否定觀察窗**(2.6 秒,大於輪詢間隔 2 秒;缺陷版之首輪計時器〔w-serv-broadcast 1.1.84 起建構後立即〕或週期計時器到期早於窗結束,與負載無關,另斷言 `stop` 事件與 `tick` 為 0);`unit-sysFuncs`〈在線逾時回收後解除綁定〉與 `unit-firstPollToken` 之匿名綁定案為 10 秒在線逾時(等 `clientLeave` 事件,時間即規格,未改假時鐘);`unit-WServWebdataServer` 三處 `sleep(300)` 為 w-sync-webdata 合併窗口之否定觀察窗(其 `onTrace` 未轉交,未列入明細表);`api-servdata` 原之固定 14／15 秒等待已改事件定序(2026-12-20:第 2 次定時更新待前端首輪呼叫全部完成才放行,停止等前端收到最後一次更新),結果與首輪輪詢何時發出無關,真實時間只剩範例自身之 2000ms 更新週期.
+  - ⑥'倚賴首輪時點之測試不得靠「首輪晚於某事件」之競態,須以事件明定先後,且結果於新舊下層(首輪滿一週期、首輪立即)皆同(2026-12-20;`api-servdata` 之第一版改寫只靠「前端建構後立即輪詢」,配 1.1.83 即紅,由新舊並排跑抓出).
   - ⑦(d)類(效能時限):`api-clientStop` 原斷言「停止至子行程自然結束 `exitDelay < 500ms`」(牆鐘門檻,負載下誤失敗),依規格 P6 改量結構:子行程於目標請求交給通訊物件後的微任務內停止(取代 `setTimeout(stop, 50)`),停止後一個 macrotask 時在途請求數須為 0(`inFlightAfterFlush`,缺陷版之未中止請求仍在伺服端延遲 3 秒中),再讓兩層 1ms 計時器跑完並讓出一個 macrotask 後 `process.getActiveResourcesInfo()` 不得殘留 `Timeout`(`activeAfterDrain`;殘留者行程無法立即結束),另保留「無看門狗＝自然結束」;`exitDelay` 仍記錄但不作斷言.伺服器就緒改等 `ready`.
 - 單一擁有者:`src/WServWebdataClient.mjs`、`src/WServWebdataServer.mjs`(各一處轉交);測試工具 `test/tools/tracer.mjs`、`test/tools/clientHarness.mjs`;負載執行器 `test/tools/loadTrial.mjs`、`test/tools/loadPreload.mjs`(複製自 w-serv-broadcast,加 `exitLagMs`:報告寫出至行程自行結束之間隔,測完不自行結束者不以 `--exit` 掩蓋).
 - 盤點指令:`git grep -n "sleep(\|setTimeout(" -- test`(測試內剩餘之等待,逐一歸類:測試替身之延遲、否定觀察窗、時間即規格);`git grep -n "onTrace" -- src`(src 應只有兩處轉交與 JSDoc).
@@ -344,6 +345,16 @@
 - 測試:`test/unit-isFunUsable.test.mjs`(17 條:判定本身 3、前端建構 4、伺服端 6、onTrace 1、`$fapi` 1、同步 select 1、敵意值前提 1);逐站點變異(把該點改回 `isfun`／拿掉探針／不交出進度回調)30 個全數被抓.
 - 已知限制:①async generator 之辨識依內部標籤,可被偽造或改變:帶自有 `Symbol.toStringTag` 偽標籤、或以 Proxy 之 `getPrototypeOf` 改報原型後 `bind` 之 async generator 函數會被接受(使用端刻意構造;後者 1.9.95 以前亦接受),反向偽標之一般函數被拒;②`chkReadable` 預設只讀標籤,「標籤可讀但 `apply` 陷阱拋錯」之函數 Proxy 仍通過,呼叫時才拋(修前同,非本輪引入);③前端建構子沒有建構失敗之 catch(伺服端有,R13 ③):通訊物件之 `on` 為「呼叫即拋錯之一般函數」時,仍於啟動輪詢後拋錯而遺留 interval(修前同,與本輪無關,見 state 缺口);④使用端替換之同步表 select 為可用之函數但呼叫即同步拋錯、回傳非 thenable 或其 `call` 被改寫時,`refreshTable` 監聽內拋錯、`input.pm` 永不結束(修前同;wd844 實測 1.9.95 與現行皆然);⑤`removeListeners` 於 `removeListener` 呼叫拋錯時不再改試 `off`(修前同);⑥事件物件之 `emit` 只查鍵存在、不查可用(修前同).
 
+### R22 首輪輪詢之時點與 token 就緒(w-serv-broadcast 1.1.84 起建構後立即輪詢)
+
+- 依據:w-serv-broadcast 1.1.84 之前端於建構子回傳後之計時器階段即輪詢一次(其 `src/WServBroadcastClient.mjs` 之 `tFirst`),首輪即呼叫本套件交下之 `getToken`(R17 ⑥);原首輪於滿一個週期(2000 ms)後,token 在此期間備妥者不受影響,現須於建構時備妥.
+- 規則:
+  - ①使用端使首輪帶得出 token 之兩法(皆不改本套件行為):token 備妥後才建構前端;或 `getToken` 回傳於 token 備妥時才 resolve 之 Promise(下層於前一輪未結束時略過其後輪詢,故等待期間不發任何輪詢;永不 resolve 者不會連線).
+  - ②首輪帶空字串時依 R17 之既有規則:反查拋錯／reject,或嚴格設定 → 首輪拒一次(不綁定),下一輪放行;公開且反查空字串得匿名、有效 token 得非空 userId → 首輪匿名放行並綁定,後果見 L25;反查恆回空字串 → 無影響.
+  - ③本套件**不改**上述行為(2026-12-20;是否改列主控裁定).
+- 單一擁有者:`src/WServWebdataClient.mjs`(`getToken` 原樣交下)、`src/genPollingGate.mjs`(綁定);JSDoc(`opt.getToken`、genPollingGate 檔頭)與 README〈Upgrade Notes〉載明.
+- 測試:`test/unit-firstPollToken.test.mjs`(6 條:匿名綁定、反查恆匿名、反查 reject、嚴格設定、`getToken` 回傳 Promise、建構時已就緒),情境輔助 `test/tools/firstPollScenario.mjs`;首輪時點以事件定義(第 1 輪結果之前／之後),同一情境於 w-serv-broadcast 1.1.83 與 1.1.84 得同一結果(兩版各實跑).
+
 ## 2. 測試對照
 
 | 測試檔 | 區塊 | 條數 | 對應規則 |
@@ -376,10 +387,11 @@
 | `test/unit-unreadable.test.mjs` | 不可讀之值(R20):getUserIdByToken 回傳、輪詢關卡、kpOrm、前端 `$fapi` 末參數與 token、建構後才不可讀之回調、設定站點之失敗通道(伺服端、前端;建構失敗不遺留 interval) | 23 | R20(站點表 #3、4、6～14;敵意值集 `test/tools/unreadable.mjs`) |
 | `test/unit-isFunUsable.test.mjs` | 函數之判定(R21):判定本身、前端與伺服端函數站點之收拒、停止時移除監聽、onTrace、`$fapi` 末參數、同步 select 被替換、敵意值前提 | 17 | R21(逐站點);建構案經 `test/tools/buildTracked.mjs` |
 | `test/unit-diagmask.test.mjs`〈R20 連動〉 | 改寫 1(execFun 收尾與函數呼叫之 catch 改以鍵取值拋錯、`__sysInputArgs__` 取值拋錯、參數展開拋錯觸發)、新增 1(不可讀之 input／func 走 `invalid token`／`invalid func`,回遠端之 msg 與 error 事件無洩漏) | 2 | R20 規則③、站點表 #1、2、R18 #15、20、21 |
+| `test/unit-firstPollToken.test.mjs` | 首輪輪詢時 token 就緒與否(真 Server＋真 Client,記憶體假通訊層) | 6 | R22、L25 |
 | `test/api-diaglog.test.mjs` | (真 HTTP,埠 9008~9011;連線全程擷取本行程 console) | 4 | R18(預設／funLog／logDetail 三組;同步與 `$fapi` 結果不變;X62 遠端 msg 不含密碼與 token) |
 | `test/api-sysFuncs.test.mjs` | (真 HTTP,埠 9003~9007,見 R11 埠表) | 14 | R16、R17(輪詢實際帶 token;嚴格設定下持標頭 token 之匿名者、他人身分與舊前端元件被拒;sso 型三者/預設可綁定、嚴格設定不綁定;perm 型預設下新、舊前端元件皆可綁定同步) |
 
-輔助(不帶 `.test.`):`test/tools/clientHarness.mjs`(前端測試共用之 `sleep`、`hookNames`、`extraHooks`、`zeros`、`genRun`、`linkCtl`、`linkSig`;2026-10-24 起 `genRun` 之 `nToken` 於通訊物件見 `[sys:polling]` 時扣回——w-serv-broadcast 1.1.11 前端輪詢每輪亦呼叫 getToken,`nToken` 只計本套件自身與使用端之請求,各〈停止〉測試之語意不變;`linkCtl` 另回傳 `inputs`〔與 `sent` 同序之輸入〕)、`test/tools/clientStopChild.mjs`(真 HTTP 停止測試之前端子行程).
+輔助(不帶 `.test.`):`test/tools/clientHarness.mjs`(前端測試共用之 `sleep`、`hookNames`、`extraHooks`、`zeros`、`genRun`、`linkCtl`、`linkSig`;2026-10-24 起 `genRun` 之 `nToken` 於通訊物件見 `[sys:polling]` 時扣回——w-serv-broadcast 1.1.11 前端輪詢每輪亦呼叫 getToken,`nToken` 只計本套件自身與使用端之請求,各〈停止〉測試之語意不變;`linkCtl` 另回傳 `inputs`〔與 `sent` 同序之輸入〕)、`test/tools/clientStopChild.mjs`(真 HTTP 停止測試之前端子行程)、`test/tools/firstPollScenario.mjs`(R22 之情境:真 Server＋真 Client 經記憶體假通訊層相連).
 
 2026-10-13:`npm test` 80 passing(配合 w-sync-webdata 1.1.7 與 w-serv-broadcast 1.1.7 後).
 2026-10-13(第六輪):`npm test` 95 passing(配合 w-serv-broadcast 1.1.8、w-converhp 2.1.7、w-package-tools 1.1.17、wsemi 1.9.14 與前端停止之修正後).真 HTTP 之停止驗收原不入 `npm test`(子行程量測行程結束時間,每情境約 3～14 秒),作法見 E25.
@@ -431,6 +443,7 @@
 - L22 clientId 綁定(R17 ④)依 `clientLeave` 事件解除:①本套件之監聽於建構中掛上,通常先於使用端之監聽;若使用端在建構本套件**之前**已於同一事件物件掛 `clientLeave` 監聽且其拋錯,依 EventEmitter 規範同一次派發中其後之監聽(含本套件)不被呼叫,該 clientId 之綁定殘留至 `clearBroadcast`(此後該 clientId 僅原身分可輪詢;clientId 通常為前端隨機產生,影響僅限該 clientId 之身分轉換).②在線偵測已發出 leave、本套件之派發(w-serv-broadcast 以 1ms 計時器延後)尚未到達之間隙內,若同一 clientId 之輪詢恰完成反查並放行,其綁定可能被該 leave 事件解除一次(之後由下一次放行之輪詢重新綁定);間隙約 1ms,屬時序縫隙,窗口內他人須恰好知道該 clientId 且同時送出輪詢,刻意不修.③**離線後至佇列被修剪前(≤約 1 秒)之縫隙**(外審 sol #2,2026-10-24 以探針實測屬實,探針見修正報告附錄:clientLeave 發出時綁定即解除,但 w-serv-broadcast 以每 1 秒之計時器才修剪離線者之佇列(`WServBroadcastServer.mjs:333-340`),期間 `broadcast()` 仍推入該佇列;此時另一身分以該 clientId 輪詢可重新綁定並取得離線者尚未取走之廣播(實測 clientLeave 後 0ms 即取得)。廣播內容本即對所有在線連線(`broadcast()` 無收件人概念),縫隙內多得者仍是通過身分關卡之連線,故嚴重度為低到中;根治須 w-serv-broadcast 於離線時先刪佇列再發 clientLeave(下層,列入連動建議)。④見 R17 ③:歸屬為先到先綁之一致性,非連線所有權之證明。
 - L23 輪詢之反查拒絕值不回傳前端:前端只見固定訊息 `[sys:polling] permission denied`(w-serv-broadcast 1.1.11 之設計),原因僅在伺服端 error 事件;使用端無法經輪詢回自己語系鍵(其他函數仍可,R7).
 - L24 診斷輸出(R18)只涵蓋本套件自身之輸出:①w-serv-broadcast `src/genEeEmit.mjs:40`(`console.error('[w-serv-broadcast] <msg>', r.err)`)與 w-sync-webdata `src/genEmit.mjs:53`(`console.error('[w-sync-webdata]', msg)`)於回傳之事件物件**無 `error` 監聽者**時以 console.error 輸出 error 事件之內容,其中輪詢身分關卡之拒絕(本套件 `genPollingGate` 的 `getUserIdByToken` 拒絕值,事件為 `{ msg: '[sys:polling] verifyPolling error', err: 原拒絕值 }`)與資料通道之 error 事件(`getUserIdByToken` 拒絕值)可能含使用者 id 或 token;事件內容屬契約不得改,故本套件不處理,文件(README〈Diagnostic output〉、WServWebdataServer JSDoc 第 12 點)載明「請掛 error 監聽」;根治屬下層(w-serv-broadcast、w-sync-webdata 各自之診斷輸出),已列入報告請主控裁示.②wsemi `evEmit` 於監聽器拋錯且無 `error` 監聽者時 `console.error` 輸出該拋出值(使用端監聽器之錯誤).③使用端函數(authorizeExec、operOrm、kpFunExt、回調)自身之輸出;`async` 回調回傳之 promise 的 reject 不被本套件攔截(`callHook` 為同步 try/catch,既有行為,外審 terra 第 20 條實測 Node 24 會以未處理拒絕終止行程,不屬診斷輸出站點,不改);事件、回應與 reject 之內容(契約,原錯誤值原樣交出,例如 `invalid opt.kpFunExt[<名稱>]` 回顯函數名、驗證函數之拒絕值).④所有 token 遮罩只涵蓋本套件輸出之細節(保證範圍見 R18 ④);`funLog` 的 `detail` 為拷貝,使用端轉送前仍須自行遮罩個資(資料值與 id 在 detail 內為完整).⑤預設摘要之 `errType`(建構子名稱)與 `errCode`(自有屬性 `code`)皆由使用端程式決定:以資料動態命名類別、把使用者識別存入 `code` 者不在保證範圍(與 w-serv-orm 同取捨;外審 terra 第 1、2 條列為高,評為設計取捨:建構子名稱為程式識別字、code 限機器代碼樣式,且摘要內之已知 token 仍遮罩).⑥瀏覽器相依 ES2015 之 `Reflect.ownKeys`、`ArrayBuffer.isView`(與必備之 `AbortController` 同為現代環境);缺者細節降為 `[Uncopyable]`.⑦敵意構造不在保證範圍(外審第二輪列舉,評為取捨並載明):對未知鍵讀取即拋錯之 Proxy 形 opt(伺服端先讀 `logDetail`／`funLog`)、`constructor`／species getter 拋錯之 promise 作為 funLog 回傳值(內建 then 未能附上處理器)、Proxy 陷阱(`instanceof` 判型時觸發)、類別上自訂之 `nodejs.util.inspect.custom`(console 以其格式化而不受遮罩)、讀取 `stack` 時 V8 延遲格式化會執行 `name` getter 與 `Error.prepareStackTrace`(與修前 `console.error(err)` 相同,只在 logDetail／funLog 取細節時發生,預設不讀)、稀疏陣列之長度被保留、兩個不同鍵遮罩後同名時後者覆蓋前者、已知 token 本身含 `]` 等字元而與 `Bearer` 樣式部分重疊時以先匹配者為準、已知 token 恰為 `token` 這類字樣時多次遮罩不冪等.
+- L25 前端建構時 token 未備妥且伺服端公開輪詢、`getUserIdByToken` 對空字串得匿名而對有效 token 得非空 userId 者(R22 ②):首輪匿名放行並綁定 clientId,其後帶 token 之輪詢因身分不同被拒,至匿名綁定之在線逾時(固定 10 秒)為止;期間每輪前後端各一則 error,後端廣播(含同步表時間戳)遺失(至多一次,佇列隨離線丟棄),恢復後前端不補同步,須待下一次變更(首輪成功者 openOnce、函數清單與首批資料照常;2026-12-20 `unit-firstPollToken` 實測,自首輪放行至恢復約 10 秒).屬 R17 ③④ 歸屬設計配下層首輪提前之結果;使用端配合見 R22 ①.是否改行為(匿名不綁定或可升級、前端延後首輪、恢復後補同步)待主控裁定.
 
 ## 5. 破壞性變更紀錄
 
@@ -489,6 +502,7 @@
   - B3 `$fapi` 末參數為 `has`／自有性陷阱拋錯之物件者改作資料參數送出(原 reject `invalid args[<i>]: must be a readable value`).
   - B4 `kpOrm` 為「第 2 個鍵起之描述子陷阱才拋」之 Proxy,或原型鏈超過 1000 層者,改為拋 `invalid opt.kpOrm when useDbOrm=true`(原接受;皆非一般用法).
   - 相依 wsemi 下限升為 `^1.9.96`.使用端須配合:無.
+- 2026-12-20(sw1409,配合 w-serv-broadcast 1.1.84 之下層行為,本套件 `src/` 之程式未改,只改 JSDoc):前端建構後立即輪詢一次(原滿一個週期約 2000 ms),`openOnce`、取函數清單與資料同步早約一個週期.使用端須配合:首輪即呼叫 `getToken`,token 須於建構時備妥或 `getToken` 回傳 Promise(R22 ①,否則見 L25);`openOnce`、`error` 等監聽須於 `new` 之後同步掛上.
 
 ## 6. 對標摘要
 

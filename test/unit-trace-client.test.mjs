@@ -5,7 +5,7 @@ import WServWebdataClient from '../src/WServWebdataClient.mjs'
 
 
 //前端opt.onTrace(觀察回調): 本套件自身無計時器, 原樣轉交所包之w-serv-broadcast前端之opt.onTrace(1.1.14起), 事件之定義與時機見其JSDoc
-//規格: C:\opensrcOper\dspec\計時器相關函數之觀察回調與測試.md P3(未傳回調時行為不變)、P4(回調不影響被測函數)
+//規格: 主控跨套件規格〈計時器相關函數之觀察回調與測試〉P3(未傳回調時行為不變)、P4(回調不影響被測函數)
 //  五種回調: 未傳、紀錄器、拋錯、回傳rejection、非函數, 同一情境結果須相同且無未處理之rejection
 //  事件須為凍結之{ type, ... }、欄位為原始值、不帶接收者(this為undefined)
 //記憶體假通訊層(不開埠), 同步以事件而非等待毫秒(見./tools/clientHarness.mjs)
@@ -80,7 +80,7 @@ describe('unit-trace-client', function() {
             ['非函數(true)', true],
             ['null', null],
         ]
-        //各情境各自獨立(各有自己的假通訊層與前端)而並行執行, 一次等同一個首輪輪詢的時間
+        //各情境各自獨立(各有自己的假通訊層與前端)而並行執行, 總時間約為單一情境之同步時間
         let { r: rs, un } = await withUnhandled(() => Promise.all([scenario(undefined, false), ...kinds.map(([, onTrace]) => scenario(onTrace))]))
         let base = rs[0].snap
         assert.strict.deepEqual(base.sent, ['[sys:polling]', '[sys:getFuncList]', '[sys:getTableTags]', 'tabA.select'], '情境確實完成一次同步')

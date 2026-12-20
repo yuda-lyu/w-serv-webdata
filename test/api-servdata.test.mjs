@@ -10,13 +10,38 @@ import WServWebdataServer from '../src/WServWebdataServer.mjs'
 import WServWebdataClient from '../src/WServWebdataClient.mjs'
 
 
+//範例回歸(伺服端每2秒更新一次tabA共5次, 前端取資料與同步, 回傳順序與內容須同範例):
+//同步一律以事件(狀態條件)而非等待毫秒: 伺服端就緒等WConverhpServer之ready; 前端待第1次定時更新完成後才建立; 第2次定時更新待前端首輪呼叫全部完成後才放行,
+//  故前端之呼叫恆落於第1、2次更新之間, 與前端首輪輪詢何時發出無關(w-serv-broadcast 1.1.83首輪滿一個週期、1.1.84起建構後立即, 兩者同結果);
+//  (原靠前端首輪輪詢晚於伺服端第1次更新數十毫秒之競態, 首輪提前後該競態消失)
+//  停止等前端經同步收到最後一次更新(recvData見peter-n[5])後才進行, 不以固定毫秒等待(sync會通過broadcast給前端還需要時間處理, 故不能於滿足條件就stop)
+//  真實時間只剩範例自身之2000ms更新週期(時間即範例行為), 與防懸置上限msCap(只防懸置, 不表達規格)
 describe('servdata', function() {
 
-    let msAll = []
+    let msCap = 60000 //防懸置上限(毫秒)
+
+    //withCap, 等待事件但設防懸置上限, 逾時以含說明之錯誤拒絕
+    let withCap = (pm, label) => {
+        return new Promise((resolve, reject) => {
+            let t = setTimeout(() => {
+                reject(new Error(`event not reached within ${msCap}ms (${label})`))
+            }, msCap)
+            pm.then((v) => {
+                clearTimeout(t)
+                resolve(v)
+            }, (err) => {
+                clearTimeout(t)
+                reject(err)
+            })
+        })
+    }
 
     let runServer = async () => {
 
         let ms = []
+
+        //pmUpdate1, 第1次定時更新(含存檔)完成之事件
+        let pmUpdate1 = w.genPm()
 
         //預先刪除w-orm-lowdb資料庫
         try {
@@ -106,8 +131,17 @@ describe('servdata', function() {
         await saveData('tabB', r)
         // console.log('saveData tabB')
 
+        //isHold, 為true時第1次更新後不再更新; 由run於前端首輪呼叫全部完成後放行
+        let isHold = true
+        let release = () => {
+            isHold = false
+        }
+
         let n = 0
         let t = setInterval(async () => {
+            if (n === 1 && isHold) {
+                return
+            }
             n++
             // console.log('update tabA', n)
             r = {
@@ -118,6 +152,9 @@ describe('servdata', function() {
             ms.push({ 'timer update tabA before': n, r })
             await saveData('tabA', r)
             ms.push({ 'timer update tabA after': n, r })
+            if (n === 1) {
+                pmUpdate1.resolve(true)
+            }
             if (n >= 5) {
                 clearInterval(t)
             }
@@ -174,20 +211,30 @@ describe('servdata', function() {
             // console.log('error', err)
         })
 
-        //sync會通過broadcast給前端還需要時間處理, 故不能於滿足條件就stop
-        setTimeout(() => {
+        //伺服端就緒(w-converhp 2.1.12起ready恆resolve, 啟動失敗為false)
+        assert.strict.equal(await instWConverServer.ready, true, '伺服器已就緒')
+
+        //stop, 由run於前端停止後呼叫
+        let stop = () => {
+            clearInterval(t)
             instWConverServer.clearBroadcast()
             instWConverServer.clearSync()
-            instWConverServer.stop()
+            Promise.resolve(instWConverServer.stop()).catch(() => {})
             // console.log('ms', ms)
-            msAll.push({ server: ms })
-        }, 14000)
+        }
 
+        return { ms, pmUpdate1, release, stop }
     }
 
     let runClient = () => {
 
         let ms = []
+
+        //pmCoreDone, 前端首輪呼叫(core之各呼叫)全部完成之事件
+        let pmCoreDone = w.genPm()
+
+        //pmFinal, 前端經同步收到最後一次更新(tabA之peter為peter-n[5])之事件
+        let pmFinal = w.genPm()
 
         //instWConverClient
         let instWConverClient = new WConverhpClient({
@@ -270,11 +317,15 @@ describe('servdata', function() {
                     }
                     core()
                         .catch(() => {})
+                        .then(() => pmCoreDone.resolve(true))
 
                 },
                 recvData: (r) => {
                     // console.log('recvData', r)
                     //Vue.prototype.$store.commit(Vue.prototype.$store.types.UpdateTableData, r)
+                    if (r.tableName === 'tabA' && _.some(r.data, { id: 'id-tabA-peter', value: 'peter-n[5]' })) {
+                        pmFinal.resolve(true)
+                    }
                 },
                 getRefreshState: (r) => {
                     // console.log('getRefreshState', 'needToRefresh', r.needToRefresh)
@@ -295,26 +346,42 @@ describe('servdata', function() {
             // console.log('error', err)
         })
 
-        //sync會通過broadcast給前端還需要時間處理, 故不能於滿足條件就stop
-        setTimeout(() => {
+        //stop, 由run於前端經同步收到最後一次更新後呼叫
+        let stop = () => {
             instWConverClient.clearBroadcast()
             instWConverClient.clearSync()
             // console.log('ms', ms)
-            msAll.push({ client: ms })
-        }, 14000)
+        }
 
+        return { ms, pmCoreDone, pmFinal, stop }
     }
 
-    let run = () => {
-        let pm = w.genPm()
-        runServer()
-        runClient()
-        setTimeout(() => {
-            // console.log('msAll', JSON.stringify(msAll))
-            // fs.writeFileSync('./test_servdata.json', JSON.stringify(msAll), 'utf8')
-            pm.resolve(msAll)
-        }, 15000)
-        return pm
+    let run = async () => {
+
+        //伺服端就緒後, 待第1次定時更新完成才建立前端, 其取得之tabA即為第1次更新後之值
+        let srv = await runServer()
+        await withCap(srv.pmUpdate1.then(() => true), 'server: first timer update')
+        let cli = runClient()
+
+        try {
+
+            //前端首輪呼叫全部完成後, 才放行第2次以後之定時更新
+            await withCap(cli.pmCoreDone.then(() => true), 'client: first round of calls')
+            srv.release()
+
+            //等前端經同步收到最後一次更新(伺服端第5次更新後, 經廣播與輪詢送達), 再停止(前端先於伺服端)
+            await withCap(cli.pmFinal.then(() => true), 'client: recvData of peter-n[5]')
+
+        }
+        finally {
+            cli.stop()
+            srv.stop()
+        }
+
+        let msAll = [{ client: cli.ms }, { server: srv.ms }]
+        // console.log('msAll', JSON.stringify(msAll))
+        // fs.writeFileSync('./test_servdata.json', JSON.stringify(msAll), 'utf8')
+        return msAll
     }
 
     let res = [{ 'client': [{ 'select tabA': '[{"id":"id-tabA-peter","name":"peter","value":"peter-n[1]"},{"id":"id-tabA-rosemary","name":"rosemary","value":123.456},{"id":"id-tabA-kettle","name":"kettle","value":456}]' }, { 'select tabB': '[{"id":"id-tabB-peter","name":"peter","value":123},{"id":"id-tabB-rosemary","name":"rosemary","value":123.456}]' }, { 'call add before': '' }, { 'call add after': 3.5 }, { 'call uploadFile before': '' }, { 'call uploadFile after': { 'name': 'zdata.b1', 'size': 3 } }] }, { 'server': [{ 'saveData before': { 'cl': 'tabA', 'data': '[{"id":"id-tabA-peter","name":"peter","value":123},{"id":"id-tabA-rosemary","name":"rosemary","value":123.456},{"id":"id-tabA-kettle","name":"kettle","value":456}]' } }, { 'saveData after': { 'cl': 'tabA', 'data': '[{"n":1,"nInserted":1,"nModified":0,"ok":1},{"n":1,"nInserted":1,"nModified":0,"ok":1},{"n":1,"nInserted":1,"nModified":0,"ok":1}]' } }, { 'saveData before': { 'cl': 'tabB', 'data': '[{"id":"id-tabB-peter","name":"peter","value":123},{"id":"id-tabB-rosemary","name":"rosemary","value":123.456}]' } }, { 'saveData after': { 'cl': 'tabB', 'data': '[{"n":1,"nInserted":1,"nModified":0,"ok":1},{"n":1,"nInserted":1,"nModified":0,"ok":1}]' } }, { 'timer update tabA before': 1, 'r': { 'id': 'id-tabA-peter', 'name': 'peter', 'value': 'peter-n[1]' } }, { 'saveData before': { 'cl': 'tabA', 'data': '{"id":"id-tabA-peter","name":"peter","value":"peter-n[1]"}' } }, { 'saveData after': { 'cl': 'tabA', 'data': '[{"n":1,"nInserted":0,"nModified":1,"ok":1}]' } }, { 'timer update tabA after': 1, 'r': { 'id': 'id-tabA-peter', 'name': 'peter', 'value': 'peter-n[1]' } }, { 'kpFunExt add': { 'input': '{"pa":1,"pb":2.5}', 'output': '3.5' } }, { 'uploadFile before': { 'name': 'zdata.b1', 'size': 3 } }, { 'uploadFile after': { 'name': 'zdata.b1', 'size': 3 } }, { 'timer update tabA before': 2, 'r': { 'id': 'id-tabA-peter', 'name': 'peter', 'value': 'peter-n[2]' } }, { 'saveData before': { 'cl': 'tabA', 'data': '{"id":"id-tabA-peter","name":"peter","value":"peter-n[2]"}' } }, { 'saveData after': { 'cl': 'tabA', 'data': '[{"n":1,"nInserted":0,"nModified":1,"ok":1}]' } }, { 'timer update tabA after': 2, 'r': { 'id': 'id-tabA-peter', 'name': 'peter', 'value': 'peter-n[2]' } }, { 'timer update tabA before': 3, 'r': { 'id': 'id-tabA-peter', 'name': 'peter', 'value': 'peter-n[3]' } }, { 'saveData before': { 'cl': 'tabA', 'data': '{"id":"id-tabA-peter","name":"peter","value":"peter-n[3]"}' } }, { 'saveData after': { 'cl': 'tabA', 'data': '[{"n":1,"nInserted":0,"nModified":1,"ok":1}]' } }, { 'timer update tabA after': 3, 'r': { 'id': 'id-tabA-peter', 'name': 'peter', 'value': 'peter-n[3]' } }, { 'timer update tabA before': 4, 'r': { 'id': 'id-tabA-peter', 'name': 'peter', 'value': 'peter-n[4]' } }, { 'saveData before': { 'cl': 'tabA', 'data': '{"id":"id-tabA-peter","name":"peter","value":"peter-n[4]"}' } }, { 'saveData after': { 'cl': 'tabA', 'data': '[{"n":1,"nInserted":0,"nModified":1,"ok":1}]' } }, { 'timer update tabA after': 4, 'r': { 'id': 'id-tabA-peter', 'name': 'peter', 'value': 'peter-n[4]' } }, { 'timer update tabA before': 5, 'r': { 'id': 'id-tabA-peter', 'name': 'peter', 'value': 'peter-n[5]' } }, { 'saveData before': { 'cl': 'tabA', 'data': '{"id":"id-tabA-peter","name":"peter","value":"peter-n[5]"}' } }, { 'saveData after': { 'cl': 'tabA', 'data': '[{"n":1,"nInserted":0,"nModified":1,"ok":1}]' } }, { 'timer update tabA after': 5, 'r': { 'id': 'id-tabA-peter', 'name': 'peter', 'value': 'peter-n[5]' } }] }]
