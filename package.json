@@ -1,17 +1,17 @@
 {
   "name": "w-serv-webdata",
-  "version": "1.1.101",
+  "version": "1.1.102",
   "description": "供前端呼叫後端函數、操作資料表並同步表資料之資料通道套件",
   "main": "dist/w-serv-webdata-server.umd.js",
   "dependencies": {
-    "w-serv-broadcast": "^1.1.88",
-    "w-sync-webdata": "^1.1.76",
-    "wsemi": "^1.9.120"
+    "w-serv-broadcast": "^1.1.89",
+    "w-sync-webdata": "^1.1.77",
+    "wsemi": "^1.9.124"
   },
   "devDependencies": {
-    "w-conver-hapi": "^2.1.85",
-    "w-orm-lowdb": "^1.0.113",
-    "w-package-tools": "^1.1.41"
+    "w-conver-hapi": "^2.1.86",
+    "w-orm-lowdb": "^1.0.114",
+    "w-package-tools": "^1.1.42"
   },
   "scripts": {
     "test": "mocha --parallel \"test/*.test.mjs\" --timeout 180000",

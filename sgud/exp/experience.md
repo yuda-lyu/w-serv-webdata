@@ -211,7 +211,7 @@
 
 ### E36 嚴格化提議先以既有測試試行(2026-10-17)
 
-- 事實:「多餘參數拒絕」與「delAll 須帶條件」兩項看似合規格精神,試行即各使既有 `unit-authorizeExec.test.mjs` 之「授權函數與operOrm皆只收到前端第1個參數」與「methodName原樣傳入授權函數(含mix、delAll)」(delAll 傳 `[]`)紅;已列為選項(`checkFind` 之 `requireKey` 保留、預設關),Q11 待使用者裁示.
+- 事實:「多餘參數拒絕」與「delAll 須帶條件」兩項看似合規格精神,試行即各使既有 `unit-authorizeExec.test.mjs` 之「授權函數與operOrm皆只收到前端第1個參數」與「methodName原樣傳入授權函數(含mix、delAll)」(delAll 傳 `[]`)紅;已列為選項(`checkFind` 之 `requireKey` 保留、預設關),Q11 已由使用者 2026-10-17 裁示不採(見規則帳本〈delAll 通道語意〉).
 - 做法:提議嚴格化前,先查既有測試是否已把現況鎖為設計,再決定列預設或選項.
 
 ### E37 外審者無回應時的替代(2026-10-17,run02)
