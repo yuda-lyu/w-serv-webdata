@@ -29,7 +29,7 @@
 <nav >
     
     
-    <h2><a href="index.html">Home</a></h2><h3>Classes</h3><ul><li><a href="WServWebdataClient.html">WServWebdataClient</a></li><li><a href="WServWebdataServer.html">WServWebdataServer</a></li></ul><h3>Global</h3><ul><li><a href="global.html#bindFuncByPath">bindFuncByPath</a></li><li><a href="global.html#checkFind">checkFind</a></li><li><a href="global.html#checkOpt">checkOpt</a></li><li><a href="global.html#findFuncPathConflict">findFuncPathConflict</a></li><li><a href="global.html#genPollingGate">genPollingGate</a></li><li><a href="global.html#getFuncByPath">getFuncByPath</a></li><li><a href="global.html#getFuncPath">getFuncPath</a></li><li><a href="global.html#isBindableFuncPath">isBindableFuncPath</a></li><li><a href="global.html#isFunUsable">isFunUsable</a></li><li><a href="global.html#parseOpt">parseOpt</a></li><li><a href="global.html#removeListeners">removeListeners</a></li></ul>
+    <h2><a href="index.html">Home</a></h2><h3>Classes</h3><ul><li><a href="WServWebdataClient.html">WServWebdataClient</a></li><li><a href="WServWebdataServer.html">WServWebdataServer</a></li></ul><h3>Global</h3><ul><li><a href="global.html#bindFuncByPath">bindFuncByPath</a></li><li><a href="global.html#callCheck">callCheck</a></li><li><a href="global.html#checkFind">checkFind</a></li><li><a href="global.html#checkOpt">checkOpt</a></li><li><a href="global.html#findFuncPathConflict">findFuncPathConflict</a></li><li><a href="global.html#genPollingGate">genPollingGate</a></li><li><a href="global.html#genTagDef">genTagDef</a></li><li><a href="global.html#getFuncByPath">getFuncByPath</a></li><li><a href="global.html#getFuncPath">getFuncPath</a></li><li><a href="global.html#isBindableFuncPath">isBindableFuncPath</a></li><li><a href="global.html#parseOpt">parseOpt</a></li><li><a href="global.html#parseToken">parseToken</a></li><li><a href="global.html#parseUserId">parseUserId</a></li><li><a href="global.html#readList">readList</a></li><li><a href="global.html#readRequired">readRequired</a></li><li><a href="global.html#removeListeners">removeListeners</a></li></ul>
     
 </nav>
 
@@ -55,17 +55,24 @@ import haskey from 'wsemi/src/haskey.mjs'
 import iseobj from 'wsemi/src/iseobj.mjs'
 import isestr from 'wsemi/src/isestr.mjs'
 import ispm from 'wsemi/src/ispm.mjs'
+import isCallbackFun from 'wsemi/src/isCallbackFun.mjs'
 import chkReadable from 'wsemi/src/chkReadable.mjs'
+import getOptReader from 'wsemi/src/getOptReader.mjs'
 import WSyncWebdataClient from 'w-sync-webdata/src/WSyncWebdataClient.mjs'
 import WServBroadcastClient from 'w-serv-broadcast/src/WServBroadcastClient.mjs'
 import { bindFuncByPath, getFuncByPath } from './funcPath.mjs'
 import removeListeners from './removeListeners.mjs'
-import isFunUsable from './isFunUsable.mjs'
+import { readRequired } from './readOpt.mjs'
 import { checkOptLog, genDiag } from './genDiag.mjs'
 import genTokenBook from './genTokenBook.mjs'
 
 
-//isGiven, 有給(不為undefined與null), 有給卻無效之設定須拋錯, 不可靜默改用預設或忽略
+//OPT_KEYS, 本端全部選項: 建構時依序各讀取一次(業務鍵在前, 診斷鍵在後), 其後opt被改寫不影響
+//getToken、getServerMethods、recvData給了而無效者拋錯, 不可靜默改用預設; 其餘型別不對者視為未給而取預設, opt.debug為true時提示
+const OPT_KEYS = ['getToken', 'getServerMethods', 'recvData', 'getRefreshState', 'getRefreshTable', 'getBeforeUpdateTableTags', 'getAfterUpdateTableTags', 'onTrace', 'logDetail', 'funLog']
+
+
+//isGiven, 有給(不為undefined與null)
 let isGiven = (v) => {
     return v !== undefined &amp;&amp; v !== null
 }
@@ -74,29 +81,30 @@ let isGiven = (v) => {
 /**
  * 瀏覽器端之資料控制與同步器
  *
- * 設定錯誤(instWConverClient未給、非事件物件(無emit、on，或無removeListener與off)或無execute函數，getServerMethods、recvData非函數，或getToken與各回調函數有給但非函數)於建構任何元件之前拋錯；執行環境須內建AbortController(停止時中止在途請求所需)，缺者於設定檢查之後、建構任何元件之前拋'AbortController is not available'。連線後先取得可呼叫函數清單並綁定，綁定完成前收到之同步廣播一律略過，綁定後即以當下全部資料表時間戳同步，不會遺漏。某表取資料失敗(例如表操作select被拒絕、傳輸失敗，或前端缺該表之表操作)時不呼叫recvData、不推進該表時間戳，前端既有資料維持不變，並發出error事件(內容為{msg,err,tableName,timeTag}，err為原拒絕值)，之後再收到同一時間戳(例如任一同步表變更之推播)時重抓。各回調函數拋錯時改發出error事件，不中斷同步。
+ * 設定錯誤(instWConverClient未給、非事件物件(emit、on非函數，或無removeListener與off)或無execute函數，opt給了而非一般物件，getServerMethods、recvData非函數，或getToken有給但非函數)於建構任何元件之前拋錯；其餘回調函數、onTrace、logDetail與funLog給了而型別不對或讀取拋錯者視為未給而取預設，不拋錯，opt.debug為true時提示；執行環境須內建AbortController(停止時中止在途請求所需)，缺者於設定檢查之後、建構任何元件之前拋'AbortController is not available'。連線後先取得可呼叫函數清單並綁定，綁定完成前收到之同步廣播一律略過，綁定後即以當下全部資料表時間戳同步，不會遺漏。某表取資料失敗(例如表操作select被拒絕、傳輸失敗，或前端缺該表之表操作)時不呼叫recvData、不推進該表時間戳，前端既有資料維持不變，並發出error事件(內容為{msg,err,tableName,timeTag}，err為原拒絕值)，之後再收到同一時間戳(例如任一同步表變更之推播)時重抓。取資料失敗中，前端缺該表之表操作者err為'can not find table operations'，表名見tableName。各回調函數拋錯或(回傳Promise者)拒絕時改發出error事件，不中斷同步，本套件不等待其Promise完成。建構途中(擴充通訊物件或註冊監聽時)拋錯者，先停止輪詢並移除已掛之監聽再拋出原錯誤。
  *
- * 函數之判定：函數類之設定(instWConverClient之on、execute、removeListener與off，opt.getToken、getServerMethods、recvData、各回調函數與onTrace)須為可讀且非async generator函數之函數(以typeof判定為函數，含函數之Proxy與帶偽標籤之函數)。讀取即拋錯者(例如已撤銷之Proxy)與async generator函數(async function*，呼叫它只回傳產生器物件而不執行函數本體)視同非函數：必填或有給者拋該鍵之設定錯誤，onTrace不轉交，removeListener、off須至少一者可用。$fapi等請求之末參數為可用之函數者作為進度回調(不送出)，async generator函數同其他值作為一般資料參數送出，不可讀者reject 'invalid args[&lt;i>]: must be a readable value'且不送出。同步表之select(取自getServerMethods所提供之物件)被使用端替換為不可用之函數者，該表以'kpExec[&lt;表>].select is not a function'失敗。
+ * 函數之判定：函數類之設定(instWConverClient之emit、on、execute、removeListener與off，opt.getToken、getServerMethods、recvData、各回調函數與onTrace)須為可讀且非async generator函數之函數(以typeof判定為函數，含函數之Proxy與帶偽標籤之函數)。讀取即拋錯者(例如已撤銷之Proxy)與async generator函數(async function*，呼叫它只回傳產生器物件而不執行函數本體)視同非函數：getToken、getServerMethods、recvData拋該鍵之設定錯誤，其餘回調函數與onTrace視為未給，removeListener、off須至少一者可用。$fapi等請求之末參數為可用之函數者作為進度回調(不送出)，async generator函數同其他值作為一般資料參數送出，不可讀者reject 'invalid args[&lt;i>]: must be a readable value'且不送出。同步表之select(取自getServerMethods所提供之物件)被使用端替換為不可用之函數者，該表以'can not find table operation select'失敗。
  *
  * 身分驗證責任：本套件不驗證token，只依opt.getToken於每個請求(含輪詢)帶使用方提供之token；驗證一律由伺服端使用方注入之函數負責(getUserIdByToken反查執行身分，即驗證身分，須完整驗證，不可只解碼或只查id)，前端不可視為已驗證。
  *
  * 回傳之事件物件即傳入之通訊物件，其上之error事件另含w-serv-broadcast之輪詢失敗({msg:'[sys:polling] error',err}，例如伺服端已停止廣播或通訊服務，或輪詢被伺服端以'[sys:polling] permission denied'拒絕)與通訊物件自身之錯誤(例如WConverhpClient每次嘗試失敗之訊息)。
  *
- * 停止時呼叫clearBroadcast與clearSync(兩者皆須呼叫，皆可重複呼叫)。任一者被呼叫後，本套件即移除其掛於通訊物件之監聽，不再呼叫getServerMethods、recvData與getRefreshState等回調函數，不再發出本套件之error事件，亦不再送出本套件之請求(取得函數清單、時間戳與同步表資料，含停止時尚在等待getToken者)；停止時已交給通訊物件之本套件請求一併中止(經通訊物件execute之opt.signal)，通訊物件不再為其重試、不再發出其各次嘗試失敗之error，亦不再為其呼叫通訊物件之getToken；中止前已發出之error不收回，伺服端已開始之處理照常完成而其結果忽略。通訊物件之execute不支援opt.signal者(例如w-conver-hapi 2.1.8之前之WConverhpClient)無法中止，停止前已交給它之請求於其重試期間仍會發出各次嘗試失敗之error，於停止後才回到之結果一律忽略。停止前已被呼叫之回調函數於停止後才拋錯者改以診斷輸出(console.error)，預設只輸出固定標籤與不含資料值之摘要(回調函數名稱、錯誤類別與代碼)，不輸出錯誤原文，見opt.logDetail與opt.funLog。w-serv-broadcast之事件(openOnce、broadcast與輪詢之error等)於clearBroadcast後、w-sync-webdata之事件於clearSync後才停止，故只呼叫其一時，另一下層依其自身之規則繼續(例如只呼叫clearBroadcast時，停止時在途之同步表資料請求被中止(通訊物件不支援opt.signal者為其於停止後失敗時)，由w-sync-webdata以其拒絕值為err發出帶表名之error，中止者之拒絕值為'stopped by clearBroadcast or clearSync'(執行環境不支援abort(reason)者為name為AbortError之錯誤)；於停止後才派發之取資料因無監聽者而由其結束並發出error)。兩者皆呼叫後可於同一通訊物件重建；只呼叫其一即重建時，未停止之下層仍屬舊實體而與新實體並存。中止只及於本套件自身之請求：同一通訊物件上w-serv-broadcast之輪詢依其自身之停止規則，使用端自行呼叫之函數(getServerMethods所提供者，其仍會呼叫getToken)不受停止影響，照常完成或依通訊物件之重試失敗。getServerMethods所提供之物件，本套件同步時亦由之取用表操作select；使用端替換其函數者，該表之同步請求不再視為本套件之請求。
+ * 停止時呼叫clearBroadcast與clearSync(兩者皆須呼叫，皆可重複呼叫)。任一者被呼叫後，本套件即移除其掛於通訊物件之監聽，不再呼叫getServerMethods、recvData與getRefreshState等回調函數，不再發出本套件之error事件，亦不再送出本套件之請求(取得函數清單、時間戳與同步表資料，含停止時尚在等待getToken者)；停止時已交給通訊物件之本套件請求一併中止(經通訊物件execute之opt.signal)，通訊物件不再為其重試、不再發出其各次嘗試失敗之error，亦不再為其呼叫通訊物件之getToken；中止前已發出之error不收回，伺服端已開始之處理照常完成而其結果忽略。通訊物件之execute不支援opt.signal者(例如w-conver-hapi 2.1.8之前之WConverhpClient)無法中止，停止前已交給它之請求於其重試期間仍會發出各次嘗試失敗之error，於停止後才回到之結果一律忽略。停止前已被呼叫之回調函數於停止後才拋錯或拒絕者改以診斷輸出(console.error)，預設只輸出固定標籤與不含資料值之摘要(回調函數名稱、錯誤類別與代碼)，不輸出錯誤原文，見opt.logDetail與opt.funLog。w-serv-broadcast之事件(openOnce、broadcast與輪詢之error等)於clearBroadcast後、w-sync-webdata之事件於clearSync後才停止，故只呼叫其一時，另一下層依其自身之規則繼續(例如只呼叫clearBroadcast時，停止時在途之同步表資料請求被中止(通訊物件不支援opt.signal者為其於停止後失敗時)，由w-sync-webdata以其拒絕值為err發出帶表名之error，中止者之拒絕值為'stopped by clearBroadcast or clearSync'(執行環境不支援abort(reason)者為name為AbortError之錯誤)；於停止後才派發之取資料因無監聽者而由其結束並發出error)。兩者皆呼叫後可於同一通訊物件重建；只呼叫其一即重建時，未停止之下層仍屬舊實體而與新實體並存。中止只及於本套件自身之請求：同一通訊物件上w-serv-broadcast之輪詢依其自身之停止規則，使用端自行呼叫之函數(getServerMethods所提供者，其仍會呼叫getToken)不受停止影響，照常完成或依通訊物件之重試失敗。getServerMethods所提供之物件，本套件同步時亦由之取用表操作select；使用端替換其函數者，該表之同步請求不再視為本套件之請求。
  *
  * @class
- * @param {Object} instWConverClient 輸入通訊服務實體物件，須為具emit、on、execute與removeListener或off函數之eventemitter3事件物件(例如WConverhpClient所建立者)，未給、非事件物件(無emit、on，或無removeListener與off)或無execute函數時拋錯
- * @param {Object} [opt={}] 輸入設定物件，預設{}
- * @param {Function} [opt.getToken=()=>''] 輸入取得使用者token的回調函數，可使用sync或async函數，有給但非函數時拋錯，預設()=>''。其回傳值放於每個請求(含w-serv-broadcast之輪詢，由其opt.getToken於每輪輪詢前呼叫，故輪詢亦會呼叫本函數)之固定鍵__sysToken__，供伺服端opt.getUserIdByToken驗證身分(此即驗證身分之步驟，須完整驗證，見WServWebdataServer)；伺服端未將[sys:polling]列於sysFuncsPublic(嚴格設定，伺服端預設則三者皆公開)時，輪詢須帶可反查出非空userId之token，否則被拒絕(固定訊息'[sys:polling] permission denied')而不連線，error事件為{ msg: '[sys:polling] error', err }；使用本版元件(輪詢帶token)者，建議伺服端設為只公開['[sys:getFuncList]']。首輪輪詢即需token：w-serv-broadcast 1.1.84起前端建構後立即輪詢一次(於建構子回傳後之計時器階段發出，不等滿一個輪詢週期；其後約每2秒一次)，首輪即呼叫本函數，故token須於建構時即可取得(例如登入後才建構，或使用w-serv-hapi之useWaitToken為true)，或本函數回傳於token備妥時才resolve之Promise(首輪即等候其結果，期間不另發輪詢；永不resolve者不發出輪詢而不會連線)，否則首輪帶空字串：伺服端驗證輪詢身分而拒絕空身分者(sysFuncsPublic不含[sys:polling]，或getUserIdByToken對空字串reject)拒絕該輪並發出一則{ msg: '[sys:polling] error', err }，下一輪起帶token而放行；伺服端公開輪詢且getUserIdByToken對空字串得空字串(匿名)而對有效token得非空userId者，首輪以匿名放行並綁定clientId，其後帶token(身分不同)之輪詢被拒絕至匿名綁定之在線逾時(固定10秒)為止，期間每輪發出一則輪詢失敗之error，後端於期間廣播之內容(含同步表時間戳)遺失且恢復後不補，須待下一次變更；getUserIdByToken對任何token皆回空字串者(身分恆為匿名)不受影響。token隨請求明文送出，傳輸安全由使用端與通訊層負責
+ * @param {Object} instWConverClient 輸入通訊服務實體物件，須為具emit、on、execute與removeListener或off函數之eventemitter3事件物件(例如WConverhpClient所建立者)，未給、非事件物件(emit、on非函數，或無removeListener與off)或無execute函數時拋錯
+ * @param {Object} [opt={}] 輸入設定物件，預設{}；須為一般物件，給了類別實例、陣列、字串、函數等時拋錯('invalid opt: must be a readable object')。各選項只於建構時讀取一次，其後改動opt不影響
+ * @param {Boolean} [opt.debug=false] 輸入是否提示給錯之選項，預設false。恰為true時，getRefreshState、getRefreshTable、getBeforeUpdateTableTags、getAfterUpdateTableTags、onTrace、logDetail、funLog給了而型別不對或讀取拋錯、致取預設者各提示一則(同一鍵每行程只提示一次)，全文如'[w-serv-webdata WServWebdataClient] invalid opt.getRefreshState: must be a function, using default none'，不含傳入之值；有給有效之opt.funLog時只交給它(全文, { fn, reason, key })，否則以console.warn輸出。未宣告之鍵(例如拼錯鍵名)不提示
+ * @param {Function} [opt.getToken=()=>''] 輸入取得使用者token的回調函數，可使用sync或async函數，有給但非函數時拋錯，預設()=>''。本函數沒有時限：其Promise永不結束時，該前端不再輪詢、該次呼叫沒有回覆，且沒有任何通知，須由使用端自行加時限。token長度上限為16384字(由伺服端檢查，前端不檢查)，超過者每次請求皆被伺服端以'invalid token'拒絕(輪詢為'[sys:polling] invalid token')。其回傳值放於每個請求(含w-serv-broadcast之輪詢，由其opt.getToken於每輪輪詢前呼叫，故輪詢亦會呼叫本函數)之固定鍵__sysToken__，供伺服端opt.getUserIdByToken驗證身分(此即驗證身分之步驟，須完整驗證，見WServWebdataServer)；伺服端未將[sys:polling]列於sysFuncsPublic(嚴格設定，伺服端預設則三者皆公開)時，輪詢須帶可反查出非空userId之token，否則被拒絕(固定訊息'[sys:polling] permission denied')而不連線，error事件為{ msg: '[sys:polling] error', err }；使用本版元件(輪詢帶token)者，建議伺服端設為只公開['[sys:getFuncList]']。首輪輪詢即需token：w-serv-broadcast 1.1.84起前端建構後立即輪詢一次(於建構子回傳後之計時器階段發出，不等滿一個輪詢週期；其後約每2秒一次)，首輪即呼叫本函數，故token須於建構時即可取得(例如登入後才建構，或使用w-serv-hapi之useWaitToken為true)，或本函數回傳於token備妥時才resolve之Promise(首輪即等候其結果，期間不另發輪詢；永不resolve者不發出輪詢而不會連線)，否則首輪帶空字串：伺服端驗證輪詢身分而拒絕空身分者(sysFuncsPublic不含[sys:polling]，或getUserIdByToken對空字串reject)拒絕該輪並發出一則{ msg: '[sys:polling] error', err }，下一輪起帶token而放行；伺服端公開輪詢且getUserIdByToken對空字串得空字串(匿名)而對有效token得非空userId者，首輪以匿名放行，下一輪帶token即放行並改綁為該身分，其間之廣播照常取得；getUserIdByToken對任何token皆回空字串者身分恆為匿名。token隨請求明文送出，傳輸安全由使用端與通訊層負責
  * @param {Function} opt.getServerMethods 輸入提供操作物件的回調函數，前後端通訊先取得可呼叫函數清單，映射完之後，後端函數都將依函數名之路徑放入物件當中(例如'tabA.select'放入為obj.tabA.select)，並通過回調函數提供該物件，必填，非函數時拋錯
  * @param {Function} opt.recvData 輸入取得變更表資料的回調函數，必填，非函數時拋錯
- * @param {Function} [opt.getRefreshState=null] 輸入取得資料表時間戳是否需更新之回調函數，有給但非函數時拋錯，預設null
- * @param {Function} [opt.getRefreshTable=null] 輸入取得資料表即將更新之回調函數，有給但非函數時拋錯，預設null
- * @param {Function} [opt.getBeforeUpdateTableTags=null] 輸入取得更新資料表時間戳前之回調函數，有給但非函數時拋錯，預設null
- * @param {Function} [opt.getAfterUpdateTableTags=null] 輸入取得更新資料表時間戳後之回調函數，有給但非函數時拋錯，預設null
- * @param {Boolean} [opt.logDetail=false] 輸入診斷輸出是否還原為完整細節(含資料值與錯誤原文，供除錯)，有給但非布林時拋錯，預設false。本套件僅有一處診斷輸出(停止後才拋錯之回調函數，console.error)，預設只輸出固定標籤'[w-serv-webdata] callback error after stop'與摘要{ hook, errType, errCode }(回調函數名稱、錯誤類別與代碼)，不輸出錯誤原文；設為true時再輸出該錯誤之完整內容。憑證與token一律遮罩為'***'(logDetail與funLog亦然，由wsemi之getDiag提供，規則見其R-DIAG-01)：opt.getToken所得者(含輪詢所取，近期至多128個加上進行中請求者，字串內以子字串比對，長度不足4字元者不遮)、名稱含password、secret、token、authorization或api-key之鍵的值、Bearer憑證、網址內之帳密，以及字串內token=、"__sysToken__":"…"等鍵值形式之值；無法辨識之任意文字中的其他token不保證；摘要中的錯誤類別(僅內建錯誤類別名，其餘為Error)與代碼(自有屬性code，限系統與Node之具名錯誤代碼如ENOENT、ECONNREFUSED、ERR_*之內建代碼，不收整數與任意樣式)由wsemi之白名單決定。對外之錯誤值亦遮罩：error事件之錯誤引數與$fapi等請求之拒絕值(伺服端回覆之error訊息、通訊層之錯誤、getToken之拋錯與reject)含上述憑證與token者以'***'取代，不含者原樣(身分不變)；本套件自身以固定詞彙組成之拒絕值(如'stopped by clearBroadcast or clearSync')不經遮罩。只涵蓋本套件自身之輸出，不含w-serv-broadcast與w-sync-webdata等下層之輸出
- * @param {Function} [opt.funLog=null] 輸入診斷輸出函數(label, safe, detail)，有給但非函數時拋錯，預設null。給予時診斷輸出只交給它而不寫console：label為固定標籤，safe為不含資料值之摘要，detail為完整細節(該錯誤之拷貝，含資料值與錯誤原文，token已遮罩；無細節者不傳)，供使用端遮罩或轉送；拷貝時函數、二進位資料、Promise、過深或過大者以標記字串代替，不執行getter與Proxy陷阱(可偵測時)，副本之原型為內建(不沿用使用端原型)，循環參照以'[Circular]'代替；其拋錯與回傳promise之reject皆被吞下，不影響本套件流程
- * @param {Function} [opt.onTrace=null] 輸入觀察回調函數，格式為(e)=>{}，預設null(未給或非函數時忽略，行為、時序與效能同未提供)，供測試與診斷以事件(而非等待毫秒)同步。本套件自身無計時器，本選項原樣轉交所包之w-serv-broadcast前端之opt.onTrace(1.1.14起)，事件不增不減、欄位與時機以其JSDoc為準；回調同步呼叫、不帶接收者，e為凍結之事件物件{ type, ... }(欄位皆為原始值)，其拋錯與回傳之rejection皆忽略，不影響輪詢與同步。type有：start(輪詢計時器建立，ms為輪詢間隔)、tick(計時器每次觸發，n為已開始之輪數，skipped為前一輪在途而略過)、request(發出第n輪輪詢，token為輸入是否帶token)、result(第n輪結果，ok、reason為'ok'、'invalid'或'error'，早於對應事件之派發)、emit(w-serv-broadcast之事件已排定於1ms後派發，name為事件名，如openOnce、open、broadcast、error)、deliver(事件已派發而監聽器皆已呼叫完，name為事件名，ok為監聽器是否皆未拋錯)、report(改以error事件或console.error通報，src為'listener'或'error'，via為'event'或'console')、stop(clearBroadcast首次呼叫完成，inflight為停止時是否有在途之輪詢)。停止後除停止當下已在進行之那次派發之deliver與report外不再通知。w-sync-webdata之opt.onTrace不轉交
+ * @param {Function} [opt.getRefreshState=null] 輸入取得資料表時間戳是否需更新之回調函數，給了而非函數者視為未給，取預設，opt.debug為true時提示，預設null
+ * @param {Function} [opt.getRefreshTable=null] 輸入取得資料表即將更新之回調函數，給了而非函數者視為未給，取預設，opt.debug為true時提示，預設null
+ * @param {Function} [opt.getBeforeUpdateTableTags=null] 輸入取得更新資料表時間戳前之回調函數，給了而非函數者視為未給，取預設，opt.debug為true時提示，預設null
+ * @param {Function} [opt.getAfterUpdateTableTags=null] 輸入取得更新資料表時間戳後之回調函數，給了而非函數者視為未給，取預設，opt.debug為true時提示，預設null
+ * @param {Boolean} [opt.logDetail=false] 輸入診斷輸出是否還原為完整細節(含資料值與錯誤原文，供除錯)，給了而非布林者視為未給，取預設，opt.debug為true時提示，預設false。本套件僅有一處診斷輸出(停止後才拋錯或拒絕之回調函數，console.error)，預設只輸出固定標籤'[w-serv-webdata] callback error after stop'與摘要{ hook, errType, errCode }(回調函數名稱、錯誤類別與代碼)，不輸出錯誤原文；設為true時再輸出該錯誤之完整內容。憑證與token一律遮罩為'***'(logDetail與funLog亦然，由wsemi之getDiag提供，規則見其R-DIAG-01)：opt.getToken所得者(含輪詢所取，近期至多128個加上進行中請求者，字串內以子字串比對，長度不足4字元者不遮)、名稱含password、secret、token、cookie、authorization或api-key之鍵的值、Bearer憑證、網址內之帳密，以及字串內token=、"__sysToken__":"…"等鍵值形式之值；無法辨識之任意文字中的其他token不保證；摘要中的錯誤類別(僅內建錯誤類別名，其餘為Error)與代碼(自有屬性code，限系統與Node之具名錯誤代碼如ENOENT、ECONNREFUSED、ERR_*之內建代碼，不收整數與任意樣式)由wsemi之白名單決定。對外之錯誤值亦遮罩：error事件之錯誤引數與$fapi等請求之拒絕值(伺服端回覆之error訊息、通訊層之錯誤、getToken之拋錯與reject)含上述憑證與token者以'***'取代，不含者原樣(身分不變)；本套件自身以固定詞彙組成之拒絕值(如'stopped by clearBroadcast or clearSync')不經遮罩。只涵蓋本套件自身之輸出，不含w-serv-broadcast與w-sync-webdata等下層之輸出
+ * @param {Function} [opt.funLog=null] 輸入診斷輸出函數(label, safe, detail)，給了而非函數者視為未給，取預設(寫console)，opt.debug為true時提示，預設null。給予時診斷輸出只交給它而不寫console：label為固定標籤，safe為不含資料值之摘要，detail為完整細節(該錯誤之拷貝，含資料值與錯誤原文，token已遮罩；無細節者不傳)，供使用端遮罩或轉送；拷貝時函數、二進位資料、Promise、過深或過大者以標記字串代替，不執行getter與Proxy陷阱(可偵測時)，副本之原型為內建(不沿用使用端原型)，循環參照以'[Circular]'代替；其拋錯與回傳promise之reject皆被吞下，不影響本套件流程
+ * @param {Function} [opt.onTrace=null] 輸入觀察回調函數，格式為(e)=>{}，預設null(未給、非函數或讀取拋錯時忽略，行為、時序與效能同未提供；給了而無效者於opt.debug為true時提示)，供測試與診斷以事件(而非等待毫秒)同步。本套件自身無計時器，本選項原樣轉交所包之w-serv-broadcast前端之opt.onTrace(1.1.14起)，事件不增不減、欄位與時機以其JSDoc為準；回調同步呼叫、不帶接收者，e為凍結之事件物件{ type, ... }(欄位皆為原始值)，其拋錯與回傳之rejection皆忽略，不影響輪詢與同步。type有：start(輪詢計時器建立，ms為輪詢間隔)、tick(計時器每次觸發，n為已開始之輪數，skipped為前一輪在途而略過)、request(發出第n輪輪詢，token為輸入是否帶token)、result(第n輪結果，ok、reason為'ok'、'invalid'或'error'，早於對應事件之派發)、emit(w-serv-broadcast之事件已排定於1ms後派發，name為事件名，如openOnce、open、broadcast、error)、deliver(事件已派發而監聽器皆已呼叫完，name為事件名，ok為監聽器是否皆未拋錯)、report(改以error事件或console.error通報，src為'listener'或'error'，via為'event'或'console')、stop(clearBroadcast首次呼叫完成，inflight為停止時是否有在途之輪詢)。停止後除停止當下已在進行之那次派發之deliver與report外不再通知。w-sync-webdata之opt.onTrace不轉交
  * @returns {Object} 回傳事件物件，可監聽error事件，可使用函數clearBroadcast(停止輪詢)、clearSync(釋放資料同步)停止(見上方說明)
  * @example
  *
@@ -242,26 +250,24 @@ function WServWebdataClient(instWConverClient, opt = {}) {
     if (!iseobj(instWConverClient)) {
         throw new Error(`instWConverClient is not an effective object`)
     }
-    if (!haskey(instWConverClient, 'emit') || !isFunUsable(instWConverClient.on) || (!isFunUsable(instWConverClient.removeListener) &amp;&amp; !isFunUsable(instWConverClient.off))) {
+    //先以haskey判斷emit: in判斷即拋錯之Proxy於此即拒, 不讀其屬性
+    if (!haskey(instWConverClient, 'emit') || !isCallbackFun(instWConverClient.emit) || !isCallbackFun(instWConverClient.on) || (!isCallbackFun(instWConverClient.removeListener) &amp;&amp; !isCallbackFun(instWConverClient.off))) {
         throw new Error(`instWConverClient is not an EventEmitter`)
     }
-    if (!isFunUsable(instWConverClient.execute)) {
+    if (!isCallbackFun(instWConverClient.execute)) {
         throw new Error(`instWConverClient.execute is not a function`)
     }
 
-    //getToken, 有給須為函數
-    let getToken = get(opt, 'getToken', null)
-    if (isGiven(getToken) &amp;&amp; !isFunUsable(getToken)) {
-        throw new Error('invalid opt.getToken')
-    }
-    if (!isFunUsable(getToken)) {
-        getToken = () => {
-            return ''
-        }
-    }
+    //rd, 選項讀取器, 全部選項皆由此讀取, 不直接讀opt
+    let rd = getOptReader('w-serv-webdata WServWebdataClient', opt, { keys: OPT_KEYS })
 
-    //logDetail, funLog, 診斷輸出之設定(見genDiag), 有給卻無效者拋錯
-    let optLog = checkOptLog(opt)
+    //getToken, 有給須為函數; 為第一個嚴格之鍵, opt給了而非一般物件者於此拋出
+    let getToken = rd.strict('getToken', () => {
+        return ''
+    }, isCallbackFun, 'a function')
+
+    //logDetail, funLog, 診斷輸出之設定(見genDiag), 型別不對者取預設
+    let optLog = checkOptLog(rd)
 
     //tokenBook, 近期取得之token(至多128個)與進行中請求之token(保留至請求結束), 供診斷輸出與對外錯誤值遮罩: 本套件請求取得token後記錄並保留至請求結束(executeShell), 輪詢之token經book.watch記錄(交給w-serv-broadcast前端之getToken); 兩處皆只記錄, 不改變getToken之呼叫次數、拋錯與回傳值
     let book = genTokenBook()
@@ -275,27 +281,17 @@ function WServWebdataClient(instWConverClient, opt = {}) {
     }
 
     //getServerMethods, 必填, 於建構任何元件之前拋錯(原為建構中emit, 呼叫端此時尚未能監聽而遺失)
-    let getServerMethods = get(opt, 'getServerMethods', null)
-    if (!isFunUsable(getServerMethods)) {
-        throw new Error('invalid opt.getServerMethods')
-    }
+    let getServerMethods = readRequired(rd, 'getServerMethods', isCallbackFun, 'a function')
 
     //recvData, 必填
-    let recvData = get(opt, 'recvData', null)
-    if (!isFunUsable(recvData)) {
-        throw new Error('invalid opt.recvData')
-    }
+    let recvData = readRequired(rd, 'recvData', isCallbackFun, 'a function')
 
-    //getRefreshState, getRefreshTable, getBeforeUpdateTableTags, getAfterUpdateTableTags, 有給須為函數
+    //getRefreshState, getRefreshTable, getBeforeUpdateTableTags, getAfterUpdateTableTags, onTrace, 型別不對者視為未給, 取null
     let kpHook = {}
-    each(['getRefreshState', 'getRefreshTable', 'getBeforeUpdateTableTags', 'getAfterUpdateTableTags'], (k) => {
-        let v = get(opt, k, null)
-        if (isGiven(v) &amp;&amp; !isFunUsable(v)) {
-            throw new Error(`invalid opt.${k}`)
-        }
-        kpHook[k] = v
+    each(['getRefreshState', 'getRefreshTable', 'getBeforeUpdateTableTags', 'getAfterUpdateTableTags', 'onTrace'], (k) => {
+        kpHook[k] = rd(k, null, isCallbackFun, 'a function', 'none')
     })
-    let { getRefreshState, getRefreshTable, getBeforeUpdateTableTags, getAfterUpdateTableTags } = kpHook
+    let { getRefreshState, getRefreshTable, getBeforeUpdateTableTags, getAfterUpdateTableTags, onTrace } = kpHook
 
     //emitError, 本套件之error事件經evEmit發出, 隔離監聽者之拋錯; 停止後不再發出(例如停止前已送出之請求於停止後才失敗)
     let emitError = (err) => {
@@ -305,23 +301,36 @@ function WServWebdataClient(instWConverClient, opt = {}) {
         evEmit(instWConverClient, 'error', [toOut(err)])
     }
 
-    //callHook, 呼叫使用端之回調函數, 拋錯時改發出error事件, 不中斷本套件之流程(例如refreshTable之pm須照常結束); 停止後不再呼叫
+    //failHook, 回調函數失敗(同步拋錯或非同步拒絕)之單一出口: 以失敗到達時是否已停止判定
     //回調於自身內停止後才拋錯者, 停止後不再發出error事件, 改以診斷輸出(console.error): 使用端程式之錯誤不可無聲(同w-serv-broadcast停止後之監聽器拋錯)
     //診斷輸出預設只含回調函數名稱name與錯誤之類別與代碼, 錯誤原文可能夾帶資料值或token, 僅logDetail或funLog收得(見genDiag)
+    let failHook = (name, err) => {
+        if (isStopped) {
+            diag('[w-serv-webdata] callback error after stop', { hook: name, ...diag.brief(err) }, () => err, 'error')
+            return
+        }
+        emitError(err)
+    }
+
+    //callHook, 呼叫使用端之回調函數, 拋錯時改發出error事件, 不中斷本套件之流程(例如refreshTable之pm須照常結束); 停止後不再呼叫
+    //回傳Promise者(例如async回調)只掛拒絕處理, 不等待其完成
     let callHook = (name, fn, ...args) => {
-        //未給(null)者略過; 有給者建構時已驗為函數, 以isGiven判未給而不再判型: 建構後才不可讀(如已撤銷之Proxy)者於下方呼叫時拋錯而走emitError, 不被判型之false靜默略過(R20)
+        //未給(null)者略過; 型別不對者建構時已取預設null, 以isGiven判未給而不再判型: 建構後才不可讀(如已撤銷之Proxy)者於下方呼叫時拋錯而走emitError, 不被判型之false靜默略過(R20)
         if (isStopped || !isGiven(fn)) {
             return
         }
         try {
-            fn(...args)
+            let r = fn(...args)
+            if (ispm(r)) {
+                (async () => {
+                    await r
+                })().catch((err) => {
+                    failHook(name, err)
+                })
+            }
         }
         catch (err) {
-            if (isStopped) {
-                diag('[w-serv-webdata] callback error after stop', { hook: name, ...diag.brief(err) }, () => err, 'error')
-                return
-            }
-            emitError(err)
+            failHook(name, err)
         }
     }
 
@@ -334,39 +343,72 @@ function WServWebdataClient(instWConverClient, opt = {}) {
     //acSelf, 本實體自身之請求(見SELF)之中止控制器, 停止時中止(見clearBroadcast, clearSync之包裝), 使通訊物件不再為其重試、發出error與呼叫getToken; 每實體一個, 於同一通訊物件重建者另有自己的; 使用端呼叫$fapi不帶
     let acSelf = new AbortController()
 
+    //kpClear0, 建構前即存在於通訊物件之停止函數(例如於停止後之同一通訊物件重建時, 舊實體所留者), 不屬本次建構
+    let kpClear0 = {
+        clearBroadcast: instWConverClient.clearBroadcast,
+        clearSync: instWConverClient.clearSync,
+    }
+
+    //build, 執行一個建構步驟: 拋錯時先停止本次已建之元件(輪詢之計時器、已掛之監聽與在途之請求)再拋出原錯誤, 否則呼叫端攔下錯誤後輪詢仍持續而無從停止; 收尾本身拋錯者略過, 不蓋掉原錯誤
+    //自此至全部監聽註冊完成, 凡可能拋錯之步驟皆經此
+    let build = (fun) => {
+        try {
+            return fun()
+        }
+        catch (err) {
+            each(['clearBroadcast', 'clearSync'], (k) => {
+                try {
+                    let clear = instWConverClient[k]
+                    if (clear !== kpClear0[k]) {
+                        clear()
+                    }
+                }
+                catch (e) {}
+            })
+            throw diag.err(err)
+        }
+    }
+
     //擴充同步資料功能
-    instWConverClient = new WSyncWebdataClient(instWConverClient)
+    instWConverClient = build(() => {
+        return new WSyncWebdataClient(instWConverClient)
+    })
 
     //擴充廣播功能, getToken交給w-serv-broadcast前端(1.1.11起opt.getToken), 使輪詢亦帶token(固定鍵__sysToken__), 供伺服端opt.verifyPolling驗證身分(見WServWebdataServer);
     //輪詢每輪重新呼叫getToken(與停止之關係: 輪詢依w-serv-broadcast之生命週期, 見clearBroadcast, 只呼叫clearSync時輪詢續行而仍帶token)
-    //onTrace, 觀察回調(選用), 原樣轉交w-serv-broadcast前端(本套件自身無計時器), 非可用之函數(見isFunUsable)時不轉交
-    let onTrace = get(opt, 'onTrace', null)
-    instWConverClient = new WServBroadcastClient(instWConverClient, {
-        getToken: () => {
-            return book.watch(getToken())
-        },
-        onTrace: isFunUsable(onTrace) ? onTrace : null,
+    //onTrace, 觀察回調(選用), 原樣轉交w-serv-broadcast前端(本套件自身無計時器)
+    instWConverClient = build(() => {
+        return new WServBroadcastClient(instWConverClient, {
+            getToken: () => {
+                return book.watch(getToken())
+            },
+            onTrace,
+        })
     })
 
     //on, 註冊本套件於通訊物件之監聽並記錄, 停止時移除(掛的人負責移除): 下層皆允許停止後於同一事件物件重建, 舊實體之監聽若留著會先於新實體處理同一事件
     let hs = []
     let on = (name, h) => {
-        instWConverClient.on(name, h)
-        hs.push({ ev: instWConverClient, name, h })
+        hs.push({ ev: instWConverClient, name, h }) //先記錄再註冊, 註冊後才拋錯者亦移除
+        build(() => {
+            instWConverClient.on(name, h)
+        })
     }
 
     //clearBroadcast, clearSync, 包裝下層之同名函數: 先標記已停止、中止本套件在途之請求並移除本套件之監聽, 再呼叫下層; 任一被呼叫即停止本套件(下層之事件仍依各自之停止函數, 故停止時兩者皆須呼叫), 可重複呼叫(abort第二次起無作用)
     //why: 下層於停止後皆不再派發事件(含已排定與在途者), 本套件原無停止狀態, 停止前已啟動之流程(取得函數清單→getServerMethods→取時間戳→同步)於停止後照常呼叫回調、發出error並續送請求;
     //已交給通訊物件之請求原無從中止, 通訊物件於停止後照常重試並逐次發出error, Node行程須待重試結束, w-conver-hapi 2.1.8起以opt.signal中止(其中止之拒絕皆非同步, 不同步回呼本套件)
-    each(['clearBroadcast', 'clearSync'], (k) => {
-        let clearCore = instWConverClient[k]
-        instWConverClient[k] = () => {
-            isStopped = true
-            acSelf.abort(msgStop)
-            removeListeners(hs)
-            hs = []
-            clearCore()
-        }
+    build(() => {
+        each(['clearBroadcast', 'clearSync'], (k) => {
+            let clearCore = instWConverClient[k]
+            instWConverClient[k] = () => {
+                isStopped = true
+                acSelf.abort(msgStop)
+                removeListeners(hs)
+                hs = []
+                clearCore()
+            }
+        })
     })
 
     //SELF, 本套件自身之請求(取得函數清單、時間戳, 與同步表之select)一律以SELF為this呼叫executeShell所建之函數, 使停止時尚在等待getToken者不送出, 已交給通訊物件者帶acSelf之signal而於停止時中止; 使用端呼叫$fapi時this為其所在物件或undefined, 不受影響
@@ -399,7 +441,7 @@ function WServWebdataClient(instWConverClient, opt = {}) {
             }
 
             //async generator函數不視為進度回調(呼叫它不執行本體), 同一般資料參數送出(R21)
-            if (isFunUsable(argLast)) {
+            if (isCallbackFun(argLast)) {
                 fprog = argLast
                 args = dropRight(args) //剔除最後的監聽上下傳的進度函數
             }
@@ -580,7 +622,7 @@ function WServWebdataClient(instWConverClient, opt = {}) {
 
         //check, 缺表(綁定前由使用端直接呼叫updateTableTags, 或已綁定而前後端版本不一致等情形; 伺服端已檢查同步表須有表操作select)
         if (!iseobj(exec)) {
-            input.pm.reject(`invalid kpExec[${input.tableName}]`)
+            input.pm.reject('can not find table operations') //固定訊息, 表名見w-sync-webdata所發error事件之tableName
             return
         }
 
@@ -591,8 +633,8 @@ function WServWebdataClient(instWConverClient, opt = {}) {
         let funSelect = get(exec, 'select')
 
         //check, select可能為使用端替換之函數: 不可用者(已撤銷之Proxy、async generator函數)若照呼叫, 會於監聽內拋錯而pm永不結束
-        if (!isFunUsable(funSelect)) {
-            input.pm.reject(`kpExec[${input.tableName}].select is not a function`)
+        if (!isCallbackFun(funSelect)) {
+            input.pm.reject('can not find table operation select')
             return
         }
 
@@ -653,7 +695,7 @@ export default WServWebdataClient
 <br class="clear">
 
 <footer>
-    Documentation generated by <a href="https://github.com/jsdoc3/jsdoc">JSDoc 4.0.5</a> on Wed Dec 23 2026 20:47:12 GMT+0800 (台北標準時間) using the <a href="https://github.com/clenemt/docdash">docdash</a> theme.
+    Documentation generated by <a href="https://github.com/jsdoc3/jsdoc">JSDoc 4.0.5</a> on Fri Dec 25 2026 05:57:28 GMT+0800 (台北標準時間) using the <a href="https://github.com/clenemt/docdash">docdash</a> theme.
 </footer>
 
 <script>prettyPrint();</script>
