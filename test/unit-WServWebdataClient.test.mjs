@@ -96,16 +96,12 @@ describe('unit-WServWebdataClient', function() {
     describe('設定檢查', function() {
 
         //R41: 原為建構中emit而遺失, 改為建構任何元件之前拋錯
-        it('必填與有給之回調函數無效時拋錯, 且未啟動輪詢', function() {
+        it('getToken與必填之回調函數無效時拋錯, 且未啟動輪詢', function() {
             let ok = { getServerMethods: () => {}, recvData: () => {} }
             let cases = [
-                [{ recvData: () => {} }, 'invalid opt.getServerMethods'],
-                [{ getServerMethods: () => {} }, 'invalid opt.recvData'],
-                [{ ...ok, getToken: 'x' }, 'invalid opt.getToken'],
-                [{ ...ok, getRefreshState: 1 }, 'invalid opt.getRefreshState'],
-                [{ ...ok, getRefreshTable: 1 }, 'invalid opt.getRefreshTable'],
-                [{ ...ok, getBeforeUpdateTableTags: 1 }, 'invalid opt.getBeforeUpdateTableTags'],
-                [{ ...ok, getAfterUpdateTableTags: 1 }, 'invalid opt.getAfterUpdateTableTags'],
+                [{ recvData: () => {} }, 'invalid opt.getServerMethods: must be a function'],
+                [{ getServerMethods: () => {} }, 'invalid opt.recvData: must be a function'],
+                [{ ...ok, getToken: 'x' }, 'invalid opt.getToken: must be a function'],
             ]
             for (let [opt, message] of cases) {
                 let cl = mkEv()
@@ -115,6 +111,20 @@ describe('unit-WServWebdataClient', function() {
                 }, { message })
                 assert.strict.equal(countTimeout(), n0, message)
                 assert.strict.equal(cl.clearBroadcast, undefined, message)
+            }
+        })
+
+        //R41: 四個選填之回調函數型別不對者視為未給(不拋錯): 該回調不被呼叫, 首次同步照常完成, 無error事件
+        it('四個選填之回調函數型別不對時視為未給: 建構成功, 首次同步照常完成且無error事件', async function() {
+            this.timeout(60000)
+            for (let key of ['getRefreshState', 'getRefreshTable', 'getBeforeUpdateTableTags', 'getAfterUpdateTableTags']) {
+                let log = run(linkCtl().cl, { [key]: 1 })
+                await log.tr.wait({ type: 'hook', name: 'recvData' })
+                await drain()
+                assert.strict.deepEqual(log.recv, [{ tableName: 'tabA', data: [{ id: 'row-of-tabA.select' }] }], key)
+                assert.strict.deepEqual(log.errors, [], key)
+                log.cl.clearBroadcast()
+                log.cl.clearSync()
             }
         })
 
@@ -212,10 +222,10 @@ describe('unit-WServWebdataClient', function() {
             let log2 = run(linkFake({ funcs: ['tabB.select'], tags: { tabX: 't1' }, called }))
             await Promise.all([log1, log2].map((v) => v.tr.wait({ type: 'hook', name: 'getAfterUpdateTableTags' }))) //首次同步批次完成(error事件先於其排定)
             assert.strict.deepEqual(log1.recv, [])
-            assert.strict.deepEqual(log1.rawErrors, [{ msg: 'can not get table data: tabA', err: 'kpExec[tabA].select is not a function', tableName: 'tabA', timeTag: 't1' }])
+            assert.strict.deepEqual(log1.rawErrors, [{ msg: 'can not get table data: tabA', err: 'can not find table operation select', tableName: 'tabA', timeTag: 't1' }])
             assert.strict.equal(log1.after, 1)
             assert.strict.deepEqual(log2.recv, [])
-            assert.strict.deepEqual(log2.rawErrors, [{ msg: 'can not get table data: tabX', err: 'invalid kpExec[tabX]', tableName: 'tabX', timeTag: 't1' }])
+            assert.strict.deepEqual(log2.rawErrors, [{ msg: 'can not get table data: tabX', err: 'can not find table operations', tableName: 'tabX', timeTag: 't1' }])
             assert.strict.equal(log2.after, 1)
             await log1.cl.updateTableTags({ tabA: 't1' })
             await log1.tr.wait({ type: 'hook', name: 'getAfterUpdateTableTags' }, 2) //第2批次完成(error事件先於其排定)

@@ -1,5 +1,6 @@
 import assert from 'assert'
 import fs from 'fs'
+import { mock } from 'node:test'
 import evem from 'wsemi/src/evem.mjs'
 import genPm from 'wsemi/src/genPm.mjs'
 import WServWebdataServer from '../src/WServWebdataServer.mjs'
@@ -11,7 +12,7 @@ import { genTracer, flush, drain } from './tools/tracer.mjs'
 //以evem建構(不開網路), 模擬w-conver-hapi派發execute事件, 驗證系統函數([sys:getFuncList]、[sys:getTableTags]、[sys:polling])之身分關卡:
 //同步以事件(mk所建之實體以opt.onTrace轉交w-serv-broadcast伺服端, 事件記於tr)而非等待毫秒: 請求結算後, 等本套件與w-serv-broadcast已排定之事件(1ms脫勾派發)皆送達(emit與deliver成對)、
 //  輪詢放行者等在線偵測發出該clientId之enter(早於clientEnter之排定); 見exec、poll
-//  依據: 使用者身分驗證原則(C:\opensrcOper\dspec\使用者身分驗證原則.md)第二節7「系統函數:只回公開資訊者(函數名稱清單)可公開, 會回資料或改變狀態者須身分」與第二節2「getUserIdByToken即驗證身分之步驟」;
+//  依據: 主控規格〈使用者身分驗證原則〉第二節7「系統函數:只回公開資訊者(函數名稱清單)可公開, 會回資料或改變狀態者須身分」與第二節2「getUserIdByToken即驗證身分之步驟」;
 //  主控裁定Q1(②: 預設三者皆公開以相容已發布之前端元件〔輪詢不帶token〕, 嚴格設定為顯式只公開[sys:getFuncList]; 2026-10-24 webdata-run01-receipt)、Q2(輪詢經w-serv-broadcast 1.1.11之verifyPolling注入)、Q3(因無身分被拒時發error事件);任務修正輪範圍2、3
 //  規則帳本: R16(系統函數之身分關卡與sysFuncsPublic)、R17(輪詢之鉤子注入、略過與clientId歸屬)
 describe('unit-sysFuncs', function() {
@@ -171,7 +172,7 @@ describe('unit-sysFuncs', function() {
         { name: '有效token', token: 'tokU1', lookups: 1, userId: 'u1' },
         { name: '空字串token', token: '', lookups: 1, userId: '' },
         { name: '無效token(反查得空字串)', token: 'bad', lookups: 1, userId: '' },
-        { name: '反查回傳非字串', token: 'tokNonStr', lookups: 1, userId: '' },
+        { name: '反查回傳非字串', token: 'tokNonStr', lookups: 1, isInvalid: true }, //不是無身分, 公開與否皆拒絕
         { name: '反查reject', token: 'tokRej', lookups: 1, rejected: 'errRej' },
         { name: '反查同步拋錯', token: 'tokThrow', lookups: 1, rejected: 'errThrow' },
         //非字串token(自寫客戶端可送): 同資料通道以cstr轉為字串後反查(數字轉字串, 其餘型別轉空字串), 反查函數收到者恆為字串
@@ -218,6 +219,12 @@ describe('unit-sysFuncs', function() {
                             //反查reject: 拒絕值原樣成為回應, 公開與否皆拒, 不執行, 發error事件(原拒絕值)
                             assert.strict.deepEqual(r, { state: 'error', msg: st.rejected }, label)
                             assert.strict.deepEqual(errs, [st.rejected], `${label}: error事件為原拒絕值`)
+                            assert.strict.equal(nTags.n, n0, `${label}: 不執行`)
+                        }
+                        else if (st.isInvalid) {
+                            //反查結果非字串: 拒絕該次呼叫, 公開與否皆拒, 不執行, 發error事件(不帶值)
+                            assert.strict.deepEqual(r, { state: 'error', msg: 'permission denied' }, label)
+                            assert.strict.deepEqual(errs, [{ msg: 'invalid userId: must be a string', func }], `${label}: error事件`)
                             assert.strict.equal(nTags.n, n0, `${label}: 不執行`)
                         }
                         else if (st.userId === '' && !cfg.pub[func]) {
@@ -334,10 +341,10 @@ describe('unit-sysFuncs', function() {
         })
 
         //既有行為釘住: 不存在之函數亦先反查再判斷
-        it('不存在之函數先反查, 反查reject時回拒絕值, 得空字串時回invalid func', async function() {
+        it('不存在之函數先反查, 反查reject時回拒絕值, 得空字串時回can not find function', async function() {
             let { inst, calls } = mk()
             assert.strict.deepEqual(await exec(inst, 'nothing', [], 'tokRej'), { state: 'error', msg: 'errRej' })
-            assert.strict.deepEqual(await exec(inst, '[sys:nothing]', [], ''), { state: 'error', msg: 'invalid func[[sys:nothing]]' })
+            assert.strict.deepEqual(await exec(inst, '[sys:nothing]', [], ''), { state: 'error', msg: 'can not find function' })
             assert.strict.deepEqual(calls, ['tokRej', ''])
         })
 
@@ -455,6 +462,10 @@ describe('unit-sysFuncs', function() {
                         assert.strict.deepEqual(r, { ok: false, err: '[sys:polling] permission denied' }, label)
                         assert.strict.deepEqual(errs, [{ msg: '[sys:polling] verifyPolling error', err: st.rejected }], `${label}: error事件`)
                     }
+                    else if (st.isInvalid) {
+                        assert.strict.deepEqual(r, { ok: false, err: '[sys:polling] permission denied' }, label)
+                        assert.strict.deepEqual(errs, [{ msg: '[sys:polling] permission denied', err: 'invalid userId: must be a string' }], `${label}: error事件`)
+                    }
                     else if (st.userId === '' && !pub) {
                         assert.strict.deepEqual(r, { ok: false, err: '[sys:polling] permission denied' }, label)
                         assert.strict.deepEqual(errs, [{ msg: '[sys:polling] permission denied', err: 'empty userId' }], `${label}: error事件`)
@@ -559,37 +570,61 @@ describe('unit-sysFuncs', function() {
             assert.strict.equal(inst.getClients().filter((v) => v.key === 'c1').length, 1)
         })
 
-        //匿名(公開時之空身分)亦為一種身分: 與有身分者互不可冒用
-        it('公開時匿名與有身分者之間亦不可互用同一clientId', async function() {
+        //匿名(公開時之空身分)之綁定可由有身分者直接改綁(前端首輪token未備妥者下一輪即放行), 改綁後匿名者不可再用; 有身分者之綁定不可由匿名取用
+        it('公開時匿名之clientId可由有身分者改綁, 改綁後匿名者被拒; 有身分者之clientId不可由匿名取用', async function() {
             let { inst } = mk({ sysFuncsPublic: ['[sys:polling]'] })
             assert.strict.deepEqual(await poll(inst, 'a1', undefined), { ok: true, v: [] }, '匿名綁定')
-            assert.strict.deepEqual(await poll(inst, 'a1', 'tokU1'), { ok: false, err: '[sys:polling] permission denied' }, '有身分者不可取用匿名之clientId')
-            assert.strict.deepEqual(await poll(inst, 'a1', ''), { ok: true, v: [] }, '匿名(空token)仍同一身分')
+            assert.strict.deepEqual(await poll(inst, 'a1', 'tokU1'), { ok: true, v: [] }, '有身分者改綁')
+            assert.strict.deepEqual(await poll(inst, 'a1', ''), { ok: false, err: '[sys:polling] permission denied' }, '改綁後匿名(空token)被拒')
             assert.strict.deepEqual(await poll(inst, 'u1', 'tokU1'), { ok: true, v: [] }, '有身分綁定')
             assert.strict.deepEqual(await poll(inst, 'u1', undefined), { ok: false, err: '[sys:polling] permission denied' }, '匿名不可取用有身分者之clientId')
         })
 
         //並發: 兩個身分同時以同一clientId輪詢, 恰一者綁定成功(檢查與綁定在反查之await之後同步執行)
         it('並發輪詢同一clientId時恰一個身分綁定成功', async function() {
-            //tokU1之反查等到tokU2之反查開始後才繼續(以因果而非等待毫秒排序, 使u2必先完成反查)
-            let u2Started = genPm()
+            //tokU1之反查先開始, 等到tokU2之輪詢已得回覆才繼續(以因果而非等待毫秒排序, 使u2必先放行)
+            let u2Replied = genPm()
             let { inst } = mk({
                 getUserIdByToken: async (token) => {
                     if (token === 'tokU1') {
-                        await u2Started
+                        await u2Replied
                         return 'u1'
                     }
-                    u2Started.resolve(true)
                     return 'u2'
                 },
             })
-            let [a, b] = await Promise.all([poll(inst, 'cc', 'tokU1'), poll(inst, 'cc', 'tokU2')])
+            let pmA = poll(inst, 'cc', 'tokU1')
+            let b = await poll(inst, 'cc', 'tokU2')
+            u2Replied.resolve(true)
+            let a = await pmA
             assert.strict.deepEqual([a.ok, b.ok], [false, true], '先完成反查者(u2)綁定')
             assert.strict.deepEqual(await poll(inst, 'cc', 'tokU2'), { ok: true, v: [] })
             assert.strict.deepEqual(await poll(inst, 'cc', 'tokU1'), { ok: false, err: '[sys:polling] permission denied' })
         })
 
-        //綁定之生命週期: 在線逾時(w-serv-broadcast固定10秒, 期間無被放行之輪詢)發出clientLeave時解除, 其後可由其他身分重新綁定
+        //並發: 兩個身分之反查於同一刻結算(由同一個Promise放行), 仍恰一者綁定成功
+        it('兩個身分之反查於同一刻結算時恰一個放行', async function() {
+            let go = genPm()
+            let nWait = genPm()
+            let n = 0
+            let { inst } = mk({
+                getUserIdByToken: (token) => {
+                    n++
+                    if (n === 2) {
+                        nWait.resolve(true)
+                    }
+                    return go.then(() => (token === 'tokU1' ? 'u1' : 'u2'))
+                },
+            })
+            let pms = [poll(inst, 'cs', 'tokU1'), poll(inst, 'cs', 'tokU2')]
+            await nWait //兩個反查皆已開始
+            go.resolve(true)
+            let rs = await Promise.all(pms)
+            assert.strict.equal(rs.filter((r) => r.ok).length, 1, '恰一個放行')
+            assert.strict.deepEqual(rs.filter((r) => !r.ok), [{ ok: false, err: '[sys:polling] permission denied' }])
+        })
+
+        //綁定之生命週期: 在線逾時(w-serv-broadcast固定10秒, 期間無被放行之輪詢)而離線後, 其他身分來輪詢時以在線清單判定而解除, 由其重新綁定
         it('在線逾時回收後解除綁定, 其他身分可重新綁定', async function() {
             this.timeout(40000)
             let { inst } = mk()
@@ -604,24 +639,34 @@ describe('unit-sysFuncs', function() {
             }), 20000).then((r) => {
                 assert.strict.deepEqual(r, { left: true }, '逾時後發出clientLeave')
             })
-            //本套件之clientLeave監聽先於此測試掛上之監聽, 已於同一次派發中解除綁定, 不需等待
+            //離線後之首次他身分輪詢即以getClients()判定離線而解除綁定, 不需等待
             assert.strict.deepEqual(await poll(inst, 'cl', 'tokU2'), { ok: true, v: [] }, '逾時後另一身分可綁定')
         })
 
-        //genPollingGate單元: 停止後不再綁定; release只解除指定clientId
-        it('genPollingGate: stop後回stopped且不綁定; release解除指定clientId', async function() {
+        //genPollingGate單元: 滿10秒後他身分來輪詢時以在線清單判定, 只解除不在線者; 停止後不再綁定
+        it('genPollingGate: 滿10秒而不在線之clientId可由他身分使用, 仍在線者不可; stop後回stopped且不綁定', async function() {
             let uid = { v: 'u1' }
-            let gate = genPollingGate({ getUserIdByToken: async () => uid.v, isPublic: false })
+            let gate = genPollingGate({
+                getUserIdByToken: async () => uid.v,
+                isPublic: false,
+                getClients: () => [{ key: 'c2', data: { clientId: 'c2' } }], //c1已離線, c2仍在線
+            })
             let inp = (clientId) => {
                 return { clientId, __sysToken__: 't' }
             }
-            assert.strict.equal(await gate.verifyPolling(inp('c1')), true)
-            assert.strict.equal(await gate.verifyPolling(inp('c2')), true)
-            uid.v = 'u2'
-            assert.strict.equal(await gate.verifyPolling(inp('c1')), 'clientId belongs to another userId')
-            gate.release('c1')
-            assert.strict.equal(await gate.verifyPolling(inp('c1')), true, 'release後可重新綁定')
-            assert.strict.equal(await gate.verifyPolling(inp('c2')), 'clientId belongs to another userId', '其他clientId之綁定保留')
+            mock.timers.enable({ apis: ['Date'], now: 1000000 })
+            try {
+                assert.strict.equal(await gate.verifyPolling(inp('c1')), true)
+                assert.strict.equal(await gate.verifyPolling(inp('c2')), true)
+                uid.v = 'u2'
+                assert.strict.equal(await gate.verifyPolling(inp('c1')), 'clientId belongs to another userId', '未滿10秒')
+                mock.timers.setTime(1010000)
+                assert.strict.equal(await gate.verifyPolling(inp('c1')), true, '滿10秒而不在線, 他身分可綁定')
+                assert.strict.equal(await gate.verifyPolling(inp('c2')), 'clientId belongs to another userId', '仍在線者之綁定保留')
+            }
+            finally {
+                mock.timers.reset()
+            }
             assert.strict.equal(gate.isStopped(), false)
             gate.stop()
             assert.strict.equal(gate.isStopped(), true)

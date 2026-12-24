@@ -7,7 +7,7 @@ import { genTracer, drain } from './tools/tracer.mjs'
 
 
 //伺服端opt.onTrace(觀察回調): 本套件自身無計時器, 原樣轉交所包之w-serv-broadcast伺服端之opt.onTrace(1.1.14起), 事件之定義與時機見其JSDoc
-//規格: C:\opensrcOper\dspec\計時器相關函數之觀察回調與測試.md P3(未傳回調時行為不變)、P4(回調不影響被測函數)
+//規格: 主控之〈計時器相關函數之觀察回調與測試〉P3(未傳回調時行為不變)、P4(回調不影響被測函數)
 //  五種回調: 未傳、紀錄器、拋錯、回傳rejection、非函數, 同一情境結果須相同且無未處理之rejection
 //  事件須為凍結之{ type, ... }、欄位為原始值、不帶接收者(this為undefined)
 //以evem建構(不開網路), 模擬w-conver-hapi派發execute事件, 同步以事件與Promise而非等待毫秒

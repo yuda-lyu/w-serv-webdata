@@ -1,28 +1,27 @@
-import get from 'lodash-es/get.js'
+import isbol from 'wsemi/src/isbol.mjs'
+import isfun from 'wsemi/src/isfun.mjs'
 import getDiag from 'wsemi/src/getDiag.mjs'
+import getDiagSecrets from 'wsemi/src/getDiagSecrets.mjs'
 
 
 //診斷輸出與遮罩一律由wsemi之getDiag提供(規則見wsemi sgud/rule/rulebook_diag.md R-DIAG-01, 跨套件規格為主控dspec〈診斷輸出與遮罩〉), 本檔只有本套件之宣告, src內除wsemi外不得直接呼叫console(R18)
 
 
-//SAFE_KEYS, 本套件之safe會用到之鍵(白名單外之鍵由getDiag丟棄; errType、errCode恆含): 前端回調停止後拋錯之hook(回調函數名稱)
-const SAFE_KEYS = ['hook']
+//SAFE_KEYS, 本套件之safe會用到之鍵(白名單外之鍵由getDiag丟棄; errType、errCode恆含): hook為前端停止後才拋錯之回調函數名稱;
+//  fn與reason為伺服端啟動提示之套件名與原因(鍵名同wsemi之getOptReader交給funLog之{ fn, reason, key }, 使用端可用同一個鍵篩選)
+const SAFE_KEYS = ['hook', 'fn', 'reason']
 
 
-function checkOptLog(opt) {
-    //診斷輸出的設定之型別檢核, 供WServWebdataServer與WServWebdataClient建構時使用: 型別錯誤即拋Error, 與建構期其他設定(invalid opt.xxx)一致; undefined與null視為未給
+function checkOptLog(rd) {
+    //讀取診斷輸出之設定, 供WServWebdataServer與WServWebdataClient建構時使用; rd為該端之選項讀取器(wsemi之getOptReader), 不拋錯
+    //型別不對或讀取拋錯者視為未給而取預設, opt.debug恰為true時由rd各提示一次
     //logDetail: 布林(僅原生布林值), 預設false; true時console輸出還原為含資料值與錯誤原文的完整細節(供除錯), 憑證仍遮罩
     //funLog: 函數(label, safe, detail), 預設無; 給予時診斷輸出只交給它(不寫console), detail為完整細節(含資料值與錯誤原文, 憑證已遮罩), 供使用端遮罩或轉送
     //回傳固定快照{ logDetail, funLog }, 其後各路徑共用此快照, 不再讀取使用端的opt(getter可能前後不同)
-    let logDetail = get(opt, 'logDetail', null)
-    if (logDetail !== undefined && logDetail !== null && typeof logDetail !== 'boolean') {
-        throw new Error('invalid opt.logDetail')
+    return {
+        logDetail: rd('logDetail', false, isbol, 'a boolean', 'false'),
+        funLog: rd('funLog', null, isfun, 'a function', 'none'),
     }
-    let funLog = get(opt, 'funLog', null)
-    if (funLog !== undefined && funLog !== null && typeof funLog !== 'function') {
-        throw new Error('invalid opt.funLog')
-    }
-    return { logDetail: logDetail === true, funLog: typeof funLog === 'function' ? funLog : null }
 }
 
 
@@ -38,4 +37,30 @@ function genDiag(optLog, book) {
 }
 
 
-export { checkOptLog, genDiag }
+function genOwnMask(diag, token) {
+    //回傳單次請求之遮罩{ mask, err }: 先套共用者(diag), 再套只含該請求token之遮罩; 供token尚未(或終不)列入共用清單時, 該請求自己之回應與事件仍遮住自己之token
+    //先後不得對調(規則帳本R18)
+    //不含應遮罩者身分不變, 同diag.mask與diag.err; 只含一個token之遮罩於首次用到才建立(成功而無須遮罩之請求不建立)
+    //why: 不用diag.with, 其每次把共用清單與該token合併為新的一份, 使整份共用清單之比對器隨每次失敗之請求重建
+    if (token === '') {
+        return { mask: diag.mask, err: diag.err }
+    }
+    let own = null
+    let getOwn = () => {
+        if (own === null) {
+            own = getDiag({}, { secrets: getDiagSecrets({ values: [token] }) })
+        }
+        return own
+    }
+    return {
+        mask: (v) => {
+            return getOwn().mask(diag.mask(v))
+        },
+        err: (v) => {
+            return getOwn().err(diag.err(v))
+        },
+    }
+}
+
+
+export { checkOptLog, genDiag, genOwnMask }

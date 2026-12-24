@@ -206,7 +206,7 @@ describe('unit-WServWebdataClientAbort', function() {
             try {
                 assert.throws(() => {
                     new WServWebdataClient(ev1, {})
-                }, { message: 'invalid opt.getServerMethods' })
+                }, { message: 'invalid opt.getServerMethods: must be a function' })
                 assert.throws(() => {
                     new WServWebdataClient(ev2, { getServerMethods: () => {}, recvData: () => {} })
                 }, { message: 'AbortController is not available' })

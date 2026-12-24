@@ -103,7 +103,7 @@ describe('unit-authorizeExec', function() {
         it('useDbOrm=true而未給authorizeExec時拋錯', function() {
             assert.throws(() => {
                 mk(allow, { authorizeExec: undefined })
-            }, { message: 'invalid opt.authorizeExec when useDbOrm=true' })
+            }, { message: 'invalid opt.authorizeExec: must be a function when opt.useDbOrm is true' })
         })
 
         //R09
@@ -111,7 +111,7 @@ describe('unit-authorizeExec', function() {
             for (let v of [true, 'x', {}, null, 1]) {
                 assert.throws(() => {
                     mk(allow, { authorizeExec: v })
-                }, { message: 'invalid opt.authorizeExec when useDbOrm=true' }, `authorizeExec=${JSON.stringify(v)}`)
+                }, { message: 'invalid opt.authorizeExec: must be a function when opt.useDbOrm is true' }, `authorizeExec=${JSON.stringify(v)}`)
             }
         })
 
@@ -145,7 +145,7 @@ describe('unit-authorizeExec', function() {
                 for (let k in kp) {
                     assert.throws(() => {
                         build({ fpTableTags, useDbOrm, [k]: kp[k] })
-                    }, { message: `invalid opt.useDbOrm when opt.${k} is given` }, `useDbOrm=${useDbOrm}, ${k}`)
+                    }, { message: `invalid opt.useDbOrm: must be a boolean when opt.${k} is given` }, `useDbOrm=${useDbOrm}, ${k}`)
                 }
             }
         })
@@ -163,7 +163,7 @@ describe('unit-authorizeExec', function() {
             for (let v of [undefined, 'x', [], 1]) {
                 assert.throws(() => {
                     mk(allow, { kpOrm: v })
-                }, { message: 'invalid opt.kpOrm when useDbOrm=true' }, `kpOrm=${JSON.stringify(v)}`)
+                }, { message: 'invalid opt.kpOrm: must be a readable object when opt.useDbOrm is true' }, `kpOrm=${JSON.stringify(v)}`)
                 let inst = insts[insts.length - 1]
                 assert.strict.equal(inst.listeners('execute').length, 0, '未註冊任何execute監聽')
                 assert.strict.equal(inst.broadcast, undefined, '未擴充廣播')
@@ -174,10 +174,10 @@ describe('unit-authorizeExec', function() {
         it('useDbOrm=true而未給operOrm或tableNamesExec時拋錯', function() {
             assert.throws(() => {
                 mk(allow, { operOrm: undefined })
-            }, { message: 'invalid opt.operOrm when useDbOrm=true' })
+            }, { message: 'invalid opt.operOrm: must be a function when opt.useDbOrm is true' })
             assert.throws(() => {
                 mk(allow, { tableNamesExec: undefined })
-            }, { message: 'invalid opt.tableNamesExec when useDbOrm=true' })
+            }, { message: 'invalid opt.tableNamesExec: must be an array of non-empty strings when opt.useDbOrm is true' })
         })
 
         //R19: 有給但非陣列時不可靜默改用預設(預設含寫入方法)
@@ -185,7 +185,7 @@ describe('unit-authorizeExec', function() {
             for (let v of ['select', {}, 1, true]) {
                 assert.throws(() => {
                     mk(allow, { methodsExec: v })
-                }, { message: 'invalid opt.methodsExec when useDbOrm=true' }, `methodsExec=${JSON.stringify(v)}`)
+                }, { message: 'invalid opt.methodsExec: must be an array of non-empty strings' }, `methodsExec=${JSON.stringify(v)}`)
             }
         })
 
@@ -274,19 +274,19 @@ describe('unit-authorizeExec', function() {
             let n0 = countTimeout()
             assert.throws(() => {
                 mk(allow, { authorizeExec: undefined })
-            }, { message: 'invalid opt.authorizeExec when useDbOrm=true' })
+            }, { message: 'invalid opt.authorizeExec: must be a function when opt.useDbOrm is true' })
             assert.strict.equal(countTimeout(), n0, 'Exec拋錯')
             assert.throws(() => {
                 mk(allow, { tableNamesSync: ['tabA'], kpOrm: { tabB: evem() } })
-            }, { message: 'invalid kpOrm[tabA]' })
+            }, { message: 'invalid opt.kpOrm[tabA]: must be an EventEmitter' })
             assert.strict.equal(countTimeout(), n0, 'Sync拋錯')
             assert.throws(() => {
                 mk(allow, { kpOrm: undefined })
-            }, { message: 'invalid opt.kpOrm when useDbOrm=true' })
+            }, { message: 'invalid opt.kpOrm: must be a readable object when opt.useDbOrm is true' })
             assert.strict.equal(countTimeout(), n0, 'kpOrm非物件')
             assert.throws(() => {
                 build({ fpTableTags, operOrm: async () => 'ok' })
-            }, { message: 'invalid opt.useDbOrm when opt.operOrm is given' })
+            }, { message: 'invalid opt.useDbOrm: must be a boolean when opt.operOrm is given' })
             assert.strict.equal(countTimeout(), n0, '未指定useDbOrm卻給了資料通道設定')
         })
 
@@ -346,8 +346,8 @@ describe('unit-authorizeExec', function() {
             assert.strict.equal(cnt.orm.length, 0)
         })
 
-        //R04, R05
-        it('授權函數同步拋Error或async reject Error時原樣回應該Error且不呼叫operOrm', async function() {
+        //R04, R05: 拋Error代表檢查本身失敗, 對遠端只回固定訊息, 原錯誤只進error事件
+        it('授權函數同步拋Error或async reject Error時回permission denied並發一則error事件, 且不呼叫operOrm', async function() {
             let fns = [
                 () => {
                     throw new Error('errSync')
@@ -356,13 +356,17 @@ describe('unit-authorizeExec', function() {
                     throw new Error('errAsync')
                 },
             ]
-            for (let f of fns) {
+            for (let [f, message] of [[fns[0], 'errSync'], [fns[1], 'errAsync']]) {
                 let { inst, cnt } = mk(f)
+                let errs = []
+                inst.on('error', (err) => {
+                    errs.push(err)
+                })
                 let r = await exec(inst, 'tabA.insert', [[{ id: 'x' }]])
-                assert.strict.equal(r.state, 'error')
-                assert.ok(r.msg instanceof Error)
-                assert.ok(['errSync', 'errAsync'].includes(r.msg.message))
-                assert.strict.equal(cnt.orm.length, 0)
+                await drain()
+                assert.strict.deepEqual(r, { state: 'error', msg: 'permission denied' }, message)
+                assert.strict.deepEqual(errs, [{ msg: 'authorizeExec error', func: 'tabA.insert', err: new Error(message) }], message)
+                assert.strict.equal(cnt.orm.length, 0, message)
             }
         })
 
@@ -377,14 +381,22 @@ describe('unit-authorizeExec', function() {
             assert.strict.equal(cnt.auth.length, 0)
         })
 
-        //R07
-        it('getUserIdByToken取不到userId或回傳非字串時, 授權函數收到空字串', async function() {
+        //R07: 取不到userId(空字串)為無身分, 交授權函數把關; 回傳非字串者不可當成無身分而繼續, 拒絕該次呼叫
+        it('getUserIdByToken取不到userId時授權函數收到空字串; 回傳非字串時拒絕該次呼叫且不呼叫授權函數與operOrm', async function() {
             let { inst, cnt } = mk(allow)
             await exec(inst, 'tabA.select', [{}], 'tokUnknown')
             assert.strict.equal(cnt.auth[0].userId, '')
             let m = mk(allow, { getUserIdByToken: () => 123 })
-            await exec(m.inst, 'tabA.select', [{}])
-            assert.strict.equal(m.cnt.auth[0].userId, '')
+            let errs = []
+            m.inst.on('error', (err) => {
+                errs.push(err)
+            })
+            let r = await exec(m.inst, 'tabA.select', [{}])
+            await drain()
+            assert.strict.deepEqual(r, { state: 'error', msg: 'permission denied' })
+            assert.strict.deepEqual(errs, [{ msg: 'invalid userId: must be a string', func: 'tabA.select' }])
+            assert.strict.equal(m.cnt.auth.length, 0)
+            assert.strict.equal(m.cnt.orm.length, 0)
         })
 
         //R08
@@ -452,17 +464,21 @@ describe('unit-authorizeExec', function() {
             assert.strict.deepEqual(r, { state: 'error', msg: 'errSyncStr' })
         })
 
-        //R13
-        it('reject Error時原樣回應該Error(與各函數之拒絕同規則)', async function() {
+        //R13: Error代表檢查本身失敗, 對遠端只回固定訊息, 原錯誤只進error事件; 要回自己之語系鍵者reject非Error之值
+        it('reject Error時回permission denied, 該Error只進error事件', async function() {
             let { inst } = mk(allow, {
                 getUserIdByToken: async () => {
                     throw new Error('errUserIdMissing')
                 },
             })
+            let errs = []
+            inst.on('error', (err) => {
+                errs.push(err)
+            })
             let r = await withTimeout(exec(inst, 'tabA.select', [{}]))
-            assert.strict.equal(r.state, 'error')
-            assert.ok(r.msg instanceof Error)
-            assert.strict.equal(r.msg.message, 'errUserIdMissing')
+            await drain()
+            assert.strict.deepEqual(r, { state: 'error', msg: 'permission denied' })
+            assert.strict.deepEqual(errs, [new Error('errUserIdMissing')])
         })
 
         //R13: 修正前catch內對undefined取message再拋錯, 回應永不送出
@@ -492,7 +508,7 @@ describe('unit-authorizeExec', function() {
             assert.strict.deepEqual(errs, ['errUserIdMissing'])
         })
 
-        //R13: 拒絕值為null時仍須拒絕, 不可以空字串userId繼續執行(pm2resolve會把同步throw null視為成功)
+        //R13: 拒絕值為null時仍須拒絕, 不可以空字串userId繼續執行(以await之拋錯與否判定, 不以拒絕值之真假判定)
         it('reject null或同步拋null時回應error, 且不呼叫授權函數與operOrm', async function() {
             let fns = [
                 () => Promise.reject(null),
@@ -587,32 +603,37 @@ describe('unit-authorizeExec', function() {
             let { inst } = mk(allow)
             for (let name of ['constructor', 'toString', 'hasOwnProperty', '__proto__', 'valueOf', 'isPrototypeOf']) {
                 let r = await exec(inst, name)
-                assert.strict.deepEqual(r, { state: 'error', msg: `invalid func[${name}]` }, name)
+                assert.strict.deepEqual(r, { state: 'error', msg: 'can not find function' }, name)
             }
         })
 
         //既有行為
-        it('不存在之函數回應invalid func', async function() {
+        it('不存在之函數回固定訊息can not find function, 不回顯所送之名稱', async function() {
             let { inst } = mk(allow)
-            assert.strict.deepEqual(await exec(inst, 'nope'), { state: 'error', msg: 'invalid func[nope]' })
+            assert.strict.deepEqual(await exec(inst, 'nope'), { state: 'error', msg: 'can not find function' })
         })
 
         //既有行為: useDbOrm=false時表操作不存在
         it('useDbOrm=false時表操作不存在', async function() {
             let inst = build({ fpTableTags, useDbOrm: false, tableNamesExec: ['tabA'] })
-            assert.strict.deepEqual(await exec(inst, 'tabA.select'), { state: 'error', msg: 'invalid func[tabA.select]' })
+            assert.strict.deepEqual(await exec(inst, 'tabA.select'), { state: 'error', msg: 'can not find function' })
         })
 
-        //既有行為: operOrm之拒絕值原樣回應
-        it('operOrm拋錯時原樣回應', async function() {
+        //R7: operOrm為伺服器自己之資料庫操作, 其Error對遠端只回固定訊息, 原錯誤只進error事件
+        it('operOrm拋Error時回can not execute function並發一則error事件', async function() {
             let { inst } = mk(allow, {
                 operOrm: async () => {
                     throw new Error('errOrm')
                 },
             })
+            let errs = []
+            inst.on('error', (err) => {
+                errs.push(err)
+            })
             let r = await exec(inst, 'tabA.select', [{}])
-            assert.strict.equal(r.state, 'error')
-            assert.strict.equal(r.msg.message, 'errOrm')
+            await drain()
+            assert.strict.deepEqual(r, { state: 'error', msg: 'can not execute function' })
+            assert.strict.deepEqual(errs, [{ msg: 'operOrm error', func: 'tabA.select', err: new Error('errOrm') }])
         })
 
     })

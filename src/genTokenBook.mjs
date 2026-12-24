@@ -37,10 +37,11 @@ function toStr(t) {
 function genTokenBook() {
     //token的紀錄(供診斷輸出與回給遠端之訊息遮罩): 近期至多N_TOKENS個(最近使用者留存), 加上進行中請求之token(hold至請求結束, 不被淘汰, 使請求結束前其token必在遮罩清單內)
     //  note: 記錄單一值(包裝字串亦取其字串值); hold: 記錄並保留至回傳之release被呼叫, 回傳release(可重複呼叫); watch: 供輪詢之getToken使用(見WServWebdataClient)
-    //  list: 近期與進行中之token(不重複); secrets: 回傳getDiagSecrets({ values: list() })之結果(wsemi getDiag之cfg.secrets函數形式), 清單未變時沿用同一份凍結結果(使wsemi之比對器快取有效)
+    //  list: 近期與進行中之token(不重複); secrets: 回傳getDiagSecrets({ values: list() })之結果(wsemi getDiag之cfg.secrets函數形式), 清單成員未變時沿用同一份凍結結果(wsemi之比對器以此物件之身分快取, 換一份即整份重建)
+    //  伺服端只於token反查得非空身分之後才記錄(見WServWebdataServerExec、genPollingGate), 前端於取得token時記錄(見WServWebdataClient)
     let tokens = []
     let held = new Map()
-    let rev = 0 //清單成員變動之版本(僅成員增減才遞增, 重複取得而移至尾端者不算)
+    let rev = 0 //清單成員變動之版本: 只於list()之成員(近期與進行中之聯集)增減時遞增, 重複取得而移至尾端、同一token再次hold或release者皆不算
     let cache = null
     let note = (t) => {
         let s = toStr(t)
@@ -51,13 +52,15 @@ function genTokenBook() {
         if (i >= 0) {
             tokens.splice(i, 1) //重複取得者移至尾端(視為最近使用)
         }
-        else {
+        else if (!held.has(s)) {
             rev++
         }
         tokens.push(s)
         if (tokens.length > N_TOKENS) {
-            tokens.shift()
-            rev++
+            let old = tokens.shift()
+            if (!held.has(old)) {
+                rev++
+            }
         }
     }
     let hold = (t) => {
@@ -65,12 +68,8 @@ function genTokenBook() {
         if (s === '') {
             return noop
         }
-        note(s)
-        let n = held.get(s) || 0
-        if (n === 0) {
-            rev++
-        }
-        held.set(s, n + 1)
+        note(s) //其後s必在近期清單, 故加入held不改變成員
+        held.set(s, (held.get(s) || 0) + 1)
         let done = false
         return () => {
             if (done) {
@@ -83,7 +82,9 @@ function genTokenBook() {
             }
             else {
                 held.delete(s)
-                rev++
+                if (!tokens.includes(s)) {
+                    rev++
+                }
             }
         }
     }

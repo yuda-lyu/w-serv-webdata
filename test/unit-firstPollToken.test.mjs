@@ -7,10 +7,10 @@ import { genScenario } from './tools/firstPollScenario.mjs'
 
 //前端建構時token尚未就緒(首輪輪詢帶空字串, 其後帶token)之端到端行為(w-serv-broadcast 1.1.84起首輪於建構子回傳後立即發出, 前端建構時token須已可取得, 見WServWebdataClient之opt.getToken):
 //  前端為真正之WServWebdataClient, 後端為真正之WServWebdataServer(含輪詢之身分關卡genPollingGate), 以記憶體假通訊層相連(不開埠)
-//  本檔釘住現行行為(含「首輪匿名放行並綁定clientId, 其後帶token者被拒至在線逾時」之已知後果), 不表達此後果為理想行為; 規則與已知限制見sgud之規則帳本R22、L25
+//  首輪匿名放行者(公開輪詢)下一輪帶token即放行並改綁, 其間之廣播照常取得; 規則與已知限制見sgud之規則帳本R22、L25
 //  同步一律以事件: 「token尚未就緒」定義為第1輪輪詢結果之前(見./tools/firstPollScenario.mjs), 與首輪發出之時點無關, 故同一情境於w-serv-broadcast 1.1.83(首輪約2秒時)與1.1.84(首輪立即)得同一序列
-//  規格依據(各案註解標明): genPollingGate之JSDoc〈關卡依序①②③〉與〈綁定之生命週期〉(首次放行時綁定; 被拒絕之輪詢不建立、不刷新綁定; 逾時離線時解除); WServWebdataClient opt.getToken之JSDoc(輪詢每輪呼叫getToken、首輪須帶可用token)
-//  真實時間: 在線逾時為w-serv-broadcast固定之10秒(時間即規格, 等clientLeave事件而非等N毫秒); 輪詢間隔2秒(timePolling不由本套件轉傳); 防懸置上限msCap只防懸置
+//  規格依據(各案註解標明): genPollingGate之JSDoc〈關卡依序①②③〉與〈匿名改綁〉〈綁定之生命週期〉(首次放行時綁定; 匿名之綁定可由有身分者改綁; 被拒絕之輪詢不建立、不刷新綁定); WServWebdataClient opt.getToken之JSDoc(輪詢每輪呼叫getToken、首輪須帶可用token)
+//  真實時間: 輪詢間隔2秒(timePolling不由本套件轉傳); 防懸置上限msCap只防懸置
 describe('unit-firstPollToken', function() {
 
     //fdTmp, 本測試暫存檔之專用資料夾, 測完即刪
@@ -45,9 +45,9 @@ describe('unit-firstPollToken', function() {
 
     describe('token尚未就緒(首輪帶空字串, 其後帶token)', function() {
 
-        //依據: genPollingGate〈關卡②③〉與〈綁定之生命週期〉: 空身分於公開時放行並綁定clientId→'', 其後以u1輪詢同一clientId即拒(clientId belongs to another userId), 被拒絕者不刷新綁定, 須待在線逾時(10秒, 期間無被放行之輪詢)發出clientLeave解除
-        //後果(使用端可觀察): 首輪成功(openOnce、取函數清單與時間戳皆照常, 資料通道各請求帶token而以u1執行), 其後輪詢被拒至逾時, 前端每輪發出一則輪詢失敗之error, 期間後端廣播(同步表之時間戳推播)遺失(傳遞為至多一次, 逾時離線時佇列隨之丟棄), 恢復後前端不補同步, 須待下一次變更
-        it('公開輪詢且空token反查得匿名: 首輪匿名放行並綁定, 其後帶token之輪詢被拒至在線逾時, 期間之廣播遺失且恢復後不補', async function() {
+        //依據: genPollingGate〈關卡②③〉與〈匿名改綁〉: 空身分於公開時放行並綁定clientId→'', 其後以u1輪詢同一clientId即放行並改綁, 不等在線逾時
+        //後果(使用端可觀察): 首輪成功(openOnce、取函數清單與時間戳皆照常, 資料通道各請求帶token而以u1執行), 第2輪起皆放行而無任何error, 匿名期間入佇列之推播由第2輪取得
+        it('公開輪詢且空token反查得匿名: 首輪匿名放行, 其後帶token之輪詢皆放行(改綁), 匿名期間之變更照常送達, 前後端無error', async function() {
             this.timeout(60000)
             let s = genScenario({ fp: `${fdTmp}/a.json`, lookup: lookupAnon, tokenFirst: '', tokenLater: 'tokU1' }, cleans)
 
@@ -56,48 +56,24 @@ describe('unit-firstPollToken', function() {
             assert.strict.equal(s.calls[0], '', '首輪輪詢帶空字串token')
             await s.tr.wait({ type: 'recv' }) //openOnce後取函數清單(帶token)、取時間戳、同步取資料
             assert.strict.deepEqual(s.recv, [{ tableName: 'tabA', v: 0 }], '首輪放行後資料通道照常同步')
-            assert.strict.deepEqual(s.cliErrors, [])
-            assert.strict.deepEqual(s.srvErrors, [])
+            assert.strict.equal(s.rounds.length, 1, '第2輪尚未開始, 下列變更之推播於匿名期間入佇列')
 
-            //第2輪起帶token(u1): 與匿名綁定不同身分, 被拒絕
-            let r2 = await s.tr.wait({ type: 'result', n: 2 })
-            assert.strict.equal(r2.ok, false, '帶token之輪詢被拒絕')
-            await s.tr.wait({ type: 'cliError' })
-            assert.strict.deepEqual(s.cliErrors[0], errDenied, '前端見固定訊息')
-            assert.strict.deepEqual(s.srvErrors[0], { msg: msgDenied, err: 'clientId belongs to another userId' }, '伺服端error事件含原因')
-            assert.strict.deepEqual(s.leaves, [], '尚未逾時')
-
-            //逾時窗內後端資料變更並推播(時間戳廣播入該clientId之佇列, 被拒絕之輪詢取不走)
+            //匿名期間後端資料變更並推播(時間戳廣播入該clientId之佇列), 由帶token之輪詢取得
             s.ver.n = 1
             s.tabA.emit('change')
+            await s.tr.wait({ type: 'recv', v: 1 })
+            assert.strict.deepEqual(s.recv, [{ tableName: 'tabA', v: 0 }, { tableName: 'tabA', v: 1 }])
 
-            //在線逾時: 被拒絕之輪詢不刷新在線身分, 自首輪放行起滿10秒發出clientLeave, 綁定隨之解除, 佇列(含上述廣播)丟棄
-            let tLeave = await s.tr.wait({ type: 'leave' })
-            assert.strict.equal(s.leaves.length, 1)
-            assert.strict.equal(tLeave.id, s.leaves[0])
-
-            //恢復: 其後第一個被放行之輪詢(u1重新綁定), 前端轉為連線(open再發一次)
-            await s.tr.wait((e) => e.type === 'result' && e.ok === true && e.n > 1)
-            await s.tr.wait({ type: 'open' }, 2)
-            let nRej = s.rounds.filter((r) => r.n > 1 && r.ok === false).length
-            assert.strict.ok(nRej >= 1, `逾時前被拒絕之輪詢數: ${nRej}`)
-            let ms = s.rounds.find((r) => r.n > 1 && r.ok === true).at - s.rounds.find((r) => r.n === 1).at
-            assert.strict.ok(ms >= 9000, `自首輪放行至恢復之時間(毫秒)須不短於在線逾時(固定10秒): ${ms}`)
-            assert.strict.equal(s.cliErrors.length, nRej, '每個被拒絕之輪詢發出一則error')
-            for (let e of s.cliErrors) {
-                assert.strict.deepEqual(e, errDenied)
-            }
-            assert.strict.equal(s.srvErrors.every((e) => e.msg === msgDenied && e.err === 'clientId belongs to another userId'), true)
-
-            //窗內之廣播遺失: 恢復後前端未收到版本1之資料(不補同步)
-            await drain()
-            assert.strict.deepEqual(s.recv, [{ tableName: 'tabA', v: 0 }], '窗內之推播遺失, 恢復後不補')
-
-            //其後之變更照常送達(綁定已為u1)
+            //其後之輪詢皆放行(綁定已為u1), 變更照常送達
             s.ver.n = 2
             s.tabA.emit('change')
             await s.tr.wait({ type: 'recv', v: 2 })
-            assert.strict.deepEqual(s.recv, [{ tableName: 'tabA', v: 0 }, { tableName: 'tabA', v: 2 }])
+            await drain()
+            assert.strict.equal(s.rounds.length >= 3, true, `輪數: ${s.rounds.length}`)
+            assert.strict.deepEqual(s.rounds.filter((r) => !r.ok), [], '各輪皆放行')
+            assert.strict.deepEqual(s.cliErrors, [])
+            assert.strict.deepEqual(s.srvErrors, [])
+            assert.strict.deepEqual(s.leaves, [], '無離線')
         })
 
         //依據: 同上, 但伺服端反查對任何token恆回空字串(token簽發方之作法), 身分恆為匿名, 首輪與其後之綁定一致, 不產生落差

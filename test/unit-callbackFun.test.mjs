@@ -2,20 +2,21 @@ import assert from 'assert'
 import fs from 'fs'
 import evem from 'wsemi/src/evem.mjs'
 import genPm from 'wsemi/src/genPm.mjs'
+import isCallbackFun from 'wsemi/src/isCallbackFun.mjs'
 import WServWebdataServer from '../src/WServWebdataServer.mjs'
 import WServWebdataClient from '../src/WServWebdataClient.mjs'
-import isFunUsable from '../src/isFunUsable.mjs'
-import { genRun, linkCtl } from './tools/clientHarness.mjs'
+import { drain, genRun, linkCtl } from './tools/clientHarness.mjs'
 import { genUnreadables } from './tools/unreadable.mjs'
 import { buildTracked } from './tools/buildTracked.mjs'
+import { isTagDef } from './tools/tagDef.mjs'
 
 
-//函數站點之判定(帳本R21): 可用之函數須可讀(wsemi之chkReadable; dspec〈輸入參數之檢測機制〉§4 V11「讀取即拋錯即無效」)、為函數(§3.6 F1)、且非async generator函數(本套件之較嚴判準, 呼叫它不執行本體);
-//  wsemi 1.9.96起isfun以typeof判定, 對已撤銷之函數Proxy與async generator函數回true, 本檔逐站點釘住其收拒(同wsemi 1.9.95以前之公開行為)
-describe('unit-isFunUsable', function() {
+//函數站點之判定(帳本R21): 一律以wsemi之isCallbackFun判定: 可讀(dspec〈輸入參數之檢測機制〉§4 V11「讀取即拋錯即無效」)、為函數(§3.6 F1)、且非async generator函數(呼叫它不執行本體);
+//  wsemi 1.9.96起isfun以typeof判定, 對已撤銷之函數Proxy與async generator函數回true, 故不可用於函數站點, 本檔逐站點釘住其收拒
+describe('unit-callbackFun', function() {
 
     //fdTmp, 本測試暫存檔之專用資料夾, 測完即刪
-    let fdTmp = './test/_tmp/unit-isFunUsable'
+    let fdTmp = './test/_tmp/unit-callbackFun'
 
     //cleans, 測完須停止之輪詢與廣播
     let cleans = []
@@ -58,7 +59,7 @@ describe('unit-isFunUsable', function() {
     //nListeners, 事件物件上之監聽總數
     let nListeners = (ev) => ev.eventNames().reduce((s, e) => s + ev.listenerCount(e), 0)
 
-    describe('判定本身', function() {
+    describe('判定本身(本套件對wsemi之isCallbackFun所依賴之收拒)', function() {
 
         it('各種函數(一般、箭頭、async、generator、class、bound、方法)、帶偽標籤之真函數、函數之Proxy(含has陷阱拋錯者)為可用', function() {
             let plain = function() {}
@@ -79,7 +80,7 @@ describe('unit-isFunUsable', function() {
                 }),
             ]
             for (let i = 0; i < cases.length; i++) {
-                assert.ok(isFunUsable(cases[i]) === true, `第${i}個應為可用`)
+                assert.ok(isCallbackFun(cases[i]) === true, `第${i}個應為可用`)
             }
         })
 
@@ -96,11 +97,11 @@ describe('unit-isFunUsable', function() {
                 { name: 'array', value: [] },
             ]
             for (let u of cases) {
-                assert.ok(isFunUsable(u.value) === false, `${u.name}應為不可用`)
+                assert.ok(isCallbackFun(u.value) === false, `${u.name}應為不可用`)
             }
         })
 
-        it('第2次起讀取標籤才拋錯之函數Proxy: 不可用且不拋錯', function() {
+        it('第2次起讀取標籤才拋錯之函數Proxy: 可用(判定只讀標籤一次)', function() {
             let n = 0
             let v = new Proxy(function() {}, {
                 get: (t, k, r) => {
@@ -113,8 +114,7 @@ describe('unit-isFunUsable', function() {
                     return Reflect.get(t, k, r)
                 },
             })
-            assert.ok(isFunUsable(v) === false)
-            assert.ok(n > 1, '確有第2次讀取')
+            assert.ok(isCallbackFun(v) === true)
         })
 
     })
@@ -136,11 +136,29 @@ describe('unit-isFunUsable', function() {
             assert.strict.equal(buildTracked(() => new WServWebdataClient(linkCtl().cl, validBase())).err, null)
         })
 
-        it('設定鍵(getToken、getServerMethods、recvData與各回調)為不可用之函數: 拋invalid opt.<鍵>', function() {
-            let keys = ['getToken', 'getServerMethods', 'recvData', 'getRefreshState', 'getRefreshTable', 'getBeforeUpdateTableTags', 'getAfterUpdateTableTags']
+        it('四個選填之回調函數為不可用之函數: 視為未給, 首次同步照常完成且無error事件', async function() {
+            this.timeout(60000)
+            let logs = []
+            for (let key of ['getRefreshState', 'getRefreshTable', 'getBeforeUpdateTableTags', 'getAfterUpdateTableTags']) {
+                for (let u of unusables()) {
+                    logs.push({ note: `${key} × ${u.name}`, log: run(linkCtl().cl, { [key]: u.value }, { raw: [key] }) })
+                }
+            }
+            await Promise.all(logs.map(({ log }) => log.tr.wait({ type: 'hook', name: 'recvData' })))
+            await drain()
+            for (let { note, log } of logs) {
+                assert.strict.deepEqual(log.recv, [{ tableName: 'tabA', data: [{ id: 'row-of-tabA.select' }] }], note)
+                assert.strict.deepEqual(log.errors, [], note)
+                log.cl.clearBroadcast()
+                log.cl.clearSync()
+            }
+        })
+
+        it('設定鍵getToken、getServerMethods、recvData為不可用之函數: 拋invalid opt.<鍵>', function() {
+            let keys = ['getToken', 'getServerMethods', 'recvData']
             for (let key of keys) {
                 for (let u of unusables()) {
-                    expectThrow(linkCtl().cl, { ...validBase(), [key]: u.value }, `invalid opt.${key}`, `${key} × ${u.name}`)
+                    expectThrow(linkCtl().cl, { ...validBase(), [key]: u.value }, `invalid opt.${key}: must be a function`, `${key} × ${u.name}`)
                 }
             }
         })
@@ -206,18 +224,28 @@ describe('unit-isFunUsable', function() {
             assert.strict.equal(buildTracked(() => new WServWebdataServer(evem(), validBase())).err, null)
         })
 
+        it('genTag為不可用之函數: 視為未給, 同步表之時間戳取自內建產生器', function() {
+            for (let u of unusables()) {
+                let srv = new WServWebdataServer(evem(), { ...validBase(), genTag: u.value })
+                let tags = srv.getTableTags()
+                srv.clearBroadcast()
+                srv.clearSync()
+                assert.strict.deepEqual(Object.keys(tags), ['tabA'], u.name)
+                assert.strict.equal(isTagDef(tags.tabA), true, `${u.name}: ${tags.tabA}`)
+            }
+        })
+
         it('設定鍵與kpFunExt之值為不可用之函數: 拋對應之invalid opt.*', function() {
             let keys = [
-                ['genTag', 'invalid opt.genTag'],
-                ['getUserIdByToken', 'invalid opt.getUserIdByToken'],
-                ['operOrm', 'invalid opt.operOrm when useDbOrm=true'],
-                ['authorizeExec', 'invalid opt.authorizeExec when useDbOrm=true'],
+                ['getUserIdByToken', 'invalid opt.getUserIdByToken: must be a function'],
+                ['operOrm', 'invalid opt.operOrm: must be a function when opt.useDbOrm is true'],
+                ['authorizeExec', 'invalid opt.authorizeExec: must be a function when opt.useDbOrm is true'],
             ]
             for (let u of unusables()) {
                 for (let [key, msg] of keys) {
                     expectThrow(evem(), { ...validBase(), [key]: u.value }, msg, `${key} × ${u.name}`)
                 }
-                expectThrow(evem(), { ...validBase(), kpFunExt: { f1: u.value } }, 'invalid opt.kpFunExt[f1]', `kpFunExt × ${u.name}`)
+                expectThrow(evem(), { ...validBase(), kpFunExt: { f1: u.value } }, 'invalid opt.kpFunExt[f1]: must be a function', `kpFunExt × ${u.name}`)
             }
         })
 
@@ -230,7 +258,7 @@ describe('unit-isFunUsable', function() {
                 }
                 let ev = evem()
                 ev.on = u.value
-                expectThrow(evem(), { ...validBase(), kpOrm: { tabA: ev } }, 'kpOrm[tabA] can not listen to change events', `kpOrm.on × ${u.name}`)
+                expectThrow(evem(), { ...validBase(), kpOrm: { tabA: ev } }, 'invalid opt.kpOrm[tabA]: must be an EventEmitter', `kpOrm.on × ${u.name}`)
             }
         })
 
@@ -359,7 +387,7 @@ describe('unit-isFunUsable', function() {
     describe('同步表之select被使用端替換為不可用之函數', function() {
 
         //若照呼叫, 於refreshTable監聽內拋錯而pm永不結束, 批次不收尾
-        it('以字串kpExec[<表>].select is not a function結束該表之取資料, 批次照常收尾', async function() {
+        it('以字串can not find table operation select結束該表之取資料, 批次照常收尾', async function() {
             this.timeout(200000)
             for (let u of unusables()) {
                 let { cl } = linkCtl()
@@ -369,7 +397,7 @@ describe('unit-isFunUsable', function() {
                     },
                 })
                 await log.tr.wait({ type: 'hook', name: 'getAfterUpdateTableTags' })
-                assert.strict.deepEqual(log.rawErrors, [{ msg: 'can not get table data: tabA', err: 'kpExec[tabA].select is not a function', tableName: 'tabA', timeTag: 't1' }], u.name)
+                assert.strict.deepEqual(log.rawErrors, [{ msg: 'can not get table data: tabA', err: 'can not find table operation select', tableName: 'tabA', timeTag: 't1' }], u.name)
                 assert.strict.deepEqual(log.recv, [], u.name)
                 log.cl.clearBroadcast()
                 log.cl.clearSync()

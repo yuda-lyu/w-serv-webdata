@@ -103,12 +103,12 @@ describe('unit-WServWebdataServer', function() {
 
         //R35: 既有檢查前移至建構任何元件之前
         it('useDbOrm、kpOrm與資料通道之既有檢查', function() {
-            expectNoSideEffect({ fpTableTags, operOrm: async () => 1 }, 'invalid opt.useDbOrm when opt.operOrm is given')
-            expectNoSideEffect(base({ kpOrm: undefined }), 'invalid opt.kpOrm when useDbOrm=true')
-            expectNoSideEffect(base({ kpOrm: {}, operOrm: undefined }), 'invalid opt.operOrm when useDbOrm=true')
-            expectNoSideEffect(base({ kpOrm: {}, tableNamesExec: undefined }), 'invalid opt.tableNamesExec when useDbOrm=true')
-            expectNoSideEffect(base({ kpOrm: {}, methodsExec: 'select' }), 'invalid opt.methodsExec when useDbOrm=true')
-            expectNoSideEffect(base({ kpOrm: {}, authorizeExec: undefined }), 'invalid opt.authorizeExec when useDbOrm=true')
+            expectNoSideEffect({ fpTableTags, operOrm: async () => 1 }, 'invalid opt.useDbOrm: must be a boolean when opt.operOrm is given')
+            expectNoSideEffect(base({ kpOrm: undefined }), 'invalid opt.kpOrm: must be a readable object when opt.useDbOrm is true')
+            expectNoSideEffect(base({ kpOrm: {}, operOrm: undefined }), 'invalid opt.operOrm: must be a function when opt.useDbOrm is true')
+            expectNoSideEffect(base({ kpOrm: {}, tableNamesExec: undefined }), 'invalid opt.tableNamesExec: must be an array of non-empty strings when opt.useDbOrm is true')
+            expectNoSideEffect(base({ kpOrm: {}, methodsExec: 'select' }), 'invalid opt.methodsExec: must be an array of non-empty strings')
+            expectNoSideEffect(base({ kpOrm: {}, authorizeExec: undefined }), 'invalid opt.authorizeExec: must be a function when opt.useDbOrm is true')
         })
 
         //R35: 命名規則前移
@@ -121,33 +121,33 @@ describe('unit-WServWebdataServer', function() {
 
         //R36: 有給卻無效之設定
         it('有給卻無效之設定(原會被靜默改用預設或捨棄)', function() {
-            expectNoSideEffect(base({ kpOrm: {}, getUserIdByToken: 'abc' }), 'invalid opt.getUserIdByToken')
-            expectNoSideEffect(base({ kpOrm: {}, fpTableTags: 123 }), 'invalid opt.fpTableTags')
-            expectNoSideEffect(base({ kpOrm: {}, genTag: 'x' }), 'invalid opt.genTag')
-            expectNoSideEffect(base({ kpOrm: {}, kpFunExt: [] }), 'invalid opt.kpFunExt')
-            expectNoSideEffect(base({ kpOrm: {}, kpFunExt: 'x' }), 'invalid opt.kpFunExt')
-            expectNoSideEffect(base({ kpOrm: {}, kpFunExt: { add: 42 } }), 'invalid opt.kpFunExt[add]')
-            expectNoSideEffect(base({ kpOrm: {}, kpFunExt: { add: null } }), 'invalid opt.kpFunExt[add]')
-            expectNoSideEffect({ fpTableTags, kpFunExt: { add: undefined } }, 'invalid opt.kpFunExt[add]')
+            expectNoSideEffect(base({ kpOrm: {}, getUserIdByToken: 'abc' }), 'invalid opt.getUserIdByToken: must be a function')
+            expectNoSideEffect(base({ kpOrm: {}, fpTableTags: 123 }), 'invalid opt.fpTableTags: must be a non-empty string')
+            expectNoSideEffect(base({ kpOrm: {}, kpFunExt: [] }), 'invalid opt.kpFunExt: must be a plain object')
+            expectNoSideEffect(base({ kpOrm: {}, kpFunExt: 'x' }), 'invalid opt.kpFunExt: must be a plain object')
+            expectNoSideEffect(base({ kpOrm: {}, kpFunExt: { add: 42 } }), 'invalid opt.kpFunExt[add]: must be a function')
+            expectNoSideEffect(base({ kpOrm: {}, kpFunExt: { add: null } }), 'invalid opt.kpFunExt[add]: must be a function')
+            expectNoSideEffect({ fpTableTags, kpFunExt: { add: undefined } }, 'invalid opt.kpFunExt[add]: must be a function')
         })
 
         //R16: sysFuncsPublic有給卻無效者拋錯(不可靜默忽略而使部署方以為已公開或已收緊), 於建構任何元件之前; 與useDbOrm無關
         it('sysFuncsPublic有給卻無效(非陣列、元素非三個系統函數名之一)', function() {
+            let sysFuncsDesc = `'[sys:getFuncList]', '[sys:getTableTags]', '[sys:polling]'`
             for (let v of ['[sys:getFuncList]', {}, 1, true, '']) {
-                expectNoSideEffect(base({ kpOrm: {}, sysFuncsPublic: v }), 'invalid opt.sysFuncsPublic')
+                expectNoSideEffect(base({ kpOrm: {}, sysFuncsPublic: v }), `invalid opt.sysFuncsPublic: must be an array of ${sysFuncsDesc}`)
             }
             for (let [v, i] of [[['x'], 0], [['[sys:getFuncList]', 'getFuncList'], 1], [[1], 0], [[null], 0], [[undefined], 0], [[['[sys:polling]']], 0], [['[sys:getTableTags] '], 0], [['[sys:getFuncList]', '[sys:polling]', ''], 2], [['__proto__'], 0]]) {
-                expectNoSideEffect(base({ kpOrm: {}, sysFuncsPublic: v }), `invalid opt.sysFuncsPublic[${i}]`)
+                expectNoSideEffect(base({ kpOrm: {}, sysFuncsPublic: v }), `invalid opt.sysFuncsPublic[${i}]: must be one of ${sysFuncsDesc}`)
             }
-            expectNoSideEffect({ fpTableTags, useDbOrm: false, sysFuncsPublic: ['nothing'] }, 'invalid opt.sysFuncsPublic[0]')
-            expectNoSideEffect({ fpTableTags, sysFuncsPublic: 'x' }, 'invalid opt.sysFuncsPublic')
+            expectNoSideEffect({ fpTableTags, useDbOrm: false, sysFuncsPublic: ['nothing'] }, `invalid opt.sysFuncsPublic[0]: must be one of ${sysFuncsDesc}`)
+            expectNoSideEffect({ fpTableTags, sysFuncsPublic: 'x' }, `invalid opt.sysFuncsPublic: must be an array of ${sysFuncsDesc}`)
 
             //自訂迭代器(外審sol #4): 展開(快照)與索引所見不同時, 檢查之值即使用之值, 仍於建構任何元件之前拋錯(原檢查索引、使用展開之值, 至Exec建構時才拋而已擴充事件物件)
             let p = ['[sys:getFuncList]']
             p[Symbol.iterator] = function* () {
                 yield 'x'
             }
-            expectNoSideEffect(base({ kpOrm: {}, sysFuncsPublic: p }), 'invalid opt.sysFuncsPublic[0]')
+            expectNoSideEffect(base({ kpOrm: {}, sysFuncsPublic: p }), `invalid opt.sysFuncsPublic[0]: must be one of ${sysFuncsDesc}`)
         })
 
         //R16: 合法之sysFuncsPublic可建構(含未給、null、空陣列、重複、三者、useDbOrm未指定)
@@ -166,21 +166,21 @@ describe('unit-WServWebdataServer', function() {
         //R37: 元素須為非空字串
         it('tableNamesExec、methodsExec、tableNamesSync之元素須為非空字串', function() {
             for (let v of [null, '', 1]) {
-                expectNoSideEffect(base({ kpOrm: {}, tableNamesExec: [v] }), 'invalid opt.tableNamesExec[0] when useDbOrm=true')
-                expectNoSideEffect(base({ kpOrm: {}, methodsExec: ['select', v] }), 'invalid opt.methodsExec[1] when useDbOrm=true')
-                expectNoSideEffect(base({ kpOrm: { tabA: mkOrm() }, tableNamesSync: [v] }), 'invalid opt.tableNamesSync[0] when useDbOrm=true')
+                expectNoSideEffect(base({ kpOrm: {}, tableNamesExec: [v] }), 'invalid opt.tableNamesExec[0]: must be a non-empty string')
+                expectNoSideEffect(base({ kpOrm: {}, methodsExec: ['select', v] }), 'invalid opt.methodsExec[1]: must be a non-empty string')
+                expectNoSideEffect(base({ kpOrm: { tabA: mkOrm() }, tableNamesSync: [v] }), 'invalid opt.tableNamesSync[0]: must be a non-empty string')
             }
-            expectNoSideEffect(base({ kpOrm: { tabA: mkOrm() }, tableNamesSync: 'tabA' }), 'invalid opt.tableNamesSync when useDbOrm=true')
+            expectNoSideEffect(base({ kpOrm: { tabA: mkOrm() }, tableNamesSync: 'tabA' }), 'invalid opt.tableNamesSync: must be an array of non-empty strings')
         })
 
         //R35: 同步之檢查前移, 失敗之表位於首、中、末皆不在使用端ORM留下監聽
         it('同步之表不在kpOrm中或無法監聽change事件', function() {
             let kpOrm = { tabA: mkOrm(), tabB: mkOrm() }
-            expectNoSideEffect(base({ kpOrm, tableNamesSync: ['tabX', 'tabA', 'tabB'] }), 'invalid kpOrm[tabX]')
-            expectNoSideEffect(base({ kpOrm, tableNamesSync: ['tabA', 'tabX', 'tabB'] }), 'invalid kpOrm[tabX]')
-            expectNoSideEffect(base({ kpOrm, tableNamesSync: ['tabA', 'tabB', 'tabX'] }), 'invalid kpOrm[tabX]')
-            expectNoSideEffect(base({ kpOrm: { tabA: mkOrm(), tabB: {} }, tableNamesSync: ['tabA', 'tabB'] }), 'kpOrm[tabB] can not listen to change events')
-            expectNoSideEffect(base({ kpOrm: { tabA: mkOrm(), tabB: null }, tableNamesSync: ['tabA', 'tabB'] }), 'invalid kpOrm[tabB]')
+            expectNoSideEffect(base({ kpOrm, tableNamesSync: ['tabX', 'tabA', 'tabB'] }), 'invalid opt.kpOrm[tabX]: must be an EventEmitter')
+            expectNoSideEffect(base({ kpOrm, tableNamesSync: ['tabA', 'tabX', 'tabB'] }), 'invalid opt.kpOrm[tabX]: must be an EventEmitter')
+            expectNoSideEffect(base({ kpOrm, tableNamesSync: ['tabA', 'tabB', 'tabX'] }), 'invalid opt.kpOrm[tabX]: must be an EventEmitter')
+            expectNoSideEffect(base({ kpOrm: { tabA: mkOrm(), tabB: {} }, tableNamesSync: ['tabA', 'tabB'] }), 'invalid opt.kpOrm[tabB]: must be an EventEmitter')
+            expectNoSideEffect(base({ kpOrm: { tabA: mkOrm(), tabB: null }, tableNamesSync: ['tabA', 'tabB'] }), 'invalid opt.kpOrm[tabB]: must be an EventEmitter')
         })
 
         //R49: w-serv-broadcast 1.1.7起clearBroadcast以off移除監聽, 本套件之停止與建構失敗之catch皆呼叫之; 原只檢查emit與on, 缺off時建構成功, 而於停止或catch內拋TypeError(後者蓋掉原錯誤且略過clearSync). w-serv-broadcast 1.1.8起其伺服端亦於建構時檢查, 但本套件先建構之WSyncWebdataServer已擴充傳入之物件, 故仍須於建構任何元件之前檢查
@@ -205,9 +205,9 @@ describe('unit-WServWebdataServer', function() {
         //R38: 同步之表須有經授權之表操作select
         it('同步之表無表操作select', function() {
             let kpOrm = { tabA: mkOrm(), tabC: mkOrm(), tabS: mkOrm() }
-            expectNoSideEffect(base({ kpOrm, tableNamesSync: ['tabC'] }), 'invalid opt.tableNamesSync when table operation[tabC.select] does not exist')
-            expectNoSideEffect(base({ kpOrm, methodsExec: ['insert'], tableNamesSync: ['tabA'] }), 'invalid opt.tableNamesSync when table operation[tabA.select] does not exist')
-            expectNoSideEffect(base({ kpOrm, tableNamesSync: ['tabS'], kpFunExt: { 'tabS.select': () => [] } }), 'invalid opt.tableNamesSync when table operation[tabS.select] does not exist')
+            expectNoSideEffect(base({ kpOrm, tableNamesSync: ['tabC'] }), 'invalid opt.tableNamesSync[0]: must be in opt.tableNamesExec with \'select\' in opt.methodsExec')
+            expectNoSideEffect(base({ kpOrm, methodsExec: ['insert'], tableNamesSync: ['tabA'] }), 'invalid opt.tableNamesSync[0]: must be in opt.tableNamesExec with \'select\' in opt.methodsExec')
+            expectNoSideEffect(base({ kpOrm, tableNamesSync: ['tabS'], kpFunExt: { 'tabS.select': () => [] } }), 'invalid opt.tableNamesSync[0]: must be in opt.tableNamesExec with \'select\' in opt.methodsExec')
         })
 
     })
@@ -311,7 +311,7 @@ describe('unit-WServWebdataServer', function() {
             let n0 = countTimeout()
             assert.throws(() => {
                 new WServWebdataServer(inst, base({ kpOrm: { tabA }, tableNamesSync: ['tabA'], genTag: () => Date.now() }))
-            }, { message: 'invalid opt.genTag' })
+            }, { message: 'invalid opt.genTag: must return a non-empty string' })
             assert.strict.equal(tabA.listenerCount('change'), 1)
             assert.strict.equal(fs.readFileSync(fpTableTags, 'utf8'), 'PRE')
             assert.strict.equal(countTimeout(), n0)
@@ -372,48 +372,57 @@ describe('unit-WServWebdataServer', function() {
             insts.push(inst)
             assert.throws(() => {
                 new WServWebdataServer(inst, base({ fpTableTags: fp, kpOrm: { tabA }, tableNamesSync: ['tabA'], genTag: () => Date.now() }))
-            }, { message: 'invalid opt.genTag' })
+            }, { message: 'invalid opt.genTag: must return a non-empty string' })
             inst.updateTableTag('tabA')
             await sleep(300)
             assert.strict.deepEqual(inst.getTableTags(), {})
             assert.strict.equal(fs.readFileSync(fp, 'utf8'), 'PRE')
         })
 
-        //R17+R13: 本套件掛於事件物件之clientLeave監聽(解除clientId之綁定)由clearBroadcast移除(掛的人負責移除), 可重複呼叫; 建構之執行期異常時亦移除
-        it('clearBroadcast時移除本套件掛於事件物件之clientLeave監聽, 建構之執行期異常時亦然', function() {
+        //R17+R13: 本套件不於事件物件掛clientEnter、clientLeave監聽(綁定之解除不靠該事件, 見genPollingGate): 建構後、停止後、建構之執行期異常後之監聽數皆等於建構前
+        it('不於事件物件掛clientEnter與clientLeave監聽: 建構後、停止後、建構之執行期異常後皆同建構前', function() {
+            let count = (ev) => {
+                return { clientEnter: ev.listenerCount('clientEnter'), clientLeave: ev.listenerCount('clientLeave') }
+            }
             let inst = evem()
             insts.push(inst)
-            let n0 = inst.listenerCount('clientLeave')
+            inst.on('clientLeave', () => {}) //使用端既有之監聽, 不被增減
+            assert.strict.deepEqual(count(inst), { clientEnter: 0, clientLeave: 1 })
             new WServWebdataServer(inst, base({ kpOrm: {} }))
-            assert.strict.equal(inst.listenerCount('clientLeave'), n0 + 1, '建構後掛1個')
+            assert.strict.deepEqual(count(inst), { clientEnter: 0, clientLeave: 1 }, '建構後')
             inst.clearBroadcast()
-            assert.strict.equal(inst.listenerCount('clientLeave'), n0, '停止後移除')
+            assert.strict.deepEqual(count(inst), { clientEnter: 0, clientLeave: 1 }, '停止後')
             inst.clearBroadcast()
-            assert.strict.equal(inst.listenerCount('clientLeave'), n0, '可重複呼叫')
+            assert.strict.deepEqual(count(inst), { clientEnter: 0, clientLeave: 1 }, '可重複呼叫')
 
             let inst2 = evem()
             insts.push(inst2)
             assert.throws(() => {
                 new WServWebdataServer(inst2, base({ kpOrm: { tabA: mkOrm() }, tableNamesSync: ['tabA'], genTag: () => Date.now() }))
-            }, { message: 'invalid opt.genTag' })
-            assert.strict.equal(inst2.listenerCount('clientLeave'), 0, '建構之執行期異常時移除')
+            }, { message: 'invalid opt.genTag: must return a non-empty string' })
+            assert.strict.deepEqual(count(inst2), { clientEnter: 0, clientLeave: 0 }, '建構之執行期異常後')
         })
 
-        //R17 ⑦(外審sol #6): clientLeave監聽註冊拋錯時(以事件物件之on模擬), 已建構之廣播(execute監聽與計時器)經catch停止, 不殘留
-        it('clientLeave監聽註冊失敗時停止已建構之廣播(無殘留計時器與execute監聽)', function() {
+        //R17 ⑦(外審sol #6): 資料通道之execute監聽(第2次註冊execute, 第1次為廣播者)註冊拋錯時(以事件物件之on模擬), 已建構之廣播(execute監聽與計時器)經catch停止, 不殘留
+        it('資料通道之execute監聽註冊失敗時停止已建構之廣播(無殘留計時器與execute監聽)', function() {
             let inst = evem()
             insts.push(inst)
             let on0 = inst.on
+            let nExecute = 0
             inst.on = function(name, ...args) {
-                if (name === 'clientLeave') {
-                    throw new Error('onLeaveBoom')
+                if (name === 'execute') {
+                    nExecute++
+                    if (nExecute === 2) {
+                        throw new Error('onExecuteBoom')
+                    }
                 }
                 return on0.call(this, name, ...args)
             }
             let n0 = countTimeout()
             assert.throws(() => {
                 new WServWebdataServer(inst, base({ kpOrm: {} }))
-            }, { message: 'onLeaveBoom' })
+            }, { message: 'onExecuteBoom' })
+            assert.strict.equal(nExecute, 2, '拋錯者為資料通道之註冊')
             assert.strict.equal(inst.listenerCount('execute'), 0, '廣播之execute監聽已移除')
             assert.strict.equal(countTimeout(), n0, '無殘留計時器')
         })

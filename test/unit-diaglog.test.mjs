@@ -4,6 +4,7 @@ import fs from 'fs'
 import vm from 'vm'
 import { inspect } from 'util'
 import evem from 'wsemi/src/evem.mjs'
+import getOptReader from 'wsemi/src/getOptReader.mjs'
 import WServWebdataServer from '../src/WServWebdataServer.mjs'
 import WServWebdataClient from '../src/WServWebdataClient.mjs'
 import { checkOptLog, genDiag } from '../src/genDiag.mjs'
@@ -14,7 +15,7 @@ import { hookNames, genRun, linkCtl } from './tools/clientHarness.mjs'
 
 //同步以事件而非等待毫秒: 等回調被呼叫(log.tr之hook事件)、等通訊物件收到請求(linkCtl之tr)、等error事件(deliver或error事件)等; 肯定事件之後以drain讓診斷輸出與已排定之微任務、1ms脫勾派發跑完, 再斷言「無額外輸出」「無unhandledRejection」
 //診斷輸出(R18, R-DIAG-01): 預設只輸出固定標籤與不含資料值之摘要, opt.logDetail還原完整細節, opt.funLog取代console收完整細節, 憑證與token一律遮罩為'***', 回傳與事件契約不變
-//本套件實際會執行之診斷輸出共2處: 前端callHook於停止後才拋錯(console.error), 伺服端instWConverServer非有效物件(console.log, 固定文字)
+//本套件實際會執行之診斷輸出共3處: 前端回調於停止後才失敗(console.error), 伺服端instWConverServer非有效物件(console.log, 固定文字), 伺服端未給getUserIdByToken之啟動提示(console.warn, 固定文字, 見unit-startupNotice)
 //本檔為接線測試(確認站點有接上wsemi之getDiag、選項檢核與事件契約); 遮罩與摘要之形態案(字串樣式、細節拷貝、代碼白名單等)由wsemi共用語料驅動, 見unit-diagcorpus; 對外錯誤值之遮罩見unit-diagmask
 describe('unit-diaglog', function() {
 
@@ -138,8 +139,9 @@ describe('unit-diaglog', function() {
 
     describe('選項檢查', function() {
 
-        //任務3: 選項型別錯誤之處理與本套件其他選項一致(拋Error('invalid opt.xxx'), 於建構任何元件之前)
-        it('前端: logDetail非布林、funLog非函數時拋錯且不擴充通訊物件, null與undefined視為未給', function() {
+        //logDetail、funLog型別不對者視為未給而取預設, 不拋錯
+        it('前端: logDetail非布林、funLog非函數時視為未給(停止後回調拋錯之輸出同未給: console.error之標籤與摘要), null與undefined亦同', async function() {
+            this.timeout(120000)
             let bads = [
                 ['logDetail', 'true'],
                 ['logDetail', 1],
@@ -153,13 +155,13 @@ describe('unit-diaglog', function() {
                 ['funLog', {}],
                 ['funLog', 0],
             ]
+            let ref = await runStop({ opt: { getToken: () => TOKEN } }) //未給時之輸出
+            assert.strict.deepEqual(ref.entries, [[LABEL, { hook: 'recvData', errType: 'Error' }]])
             for (let [k, v] of bads) {
-                let { cl } = linkCtl()
-                assert.throws(() => {
-                    new WServWebdataClient(cl, { getServerMethods: () => {}, recvData: () => {}, [k]: v })
-                }, { message: `invalid opt.${k}` }, `${k}=${String(v)}`)
-                assert.strict.equal(cl.eventNames().length, 0, '設定錯誤不掛監聽')
-                assert.strict.equal(cl.clearBroadcast, undefined, '設定錯誤不擴充通訊物件')
+                let { entries, all } = await runStop({ opt: { getToken: () => TOKEN, [k]: v } })
+                assert.strict.deepEqual(entries, ref.entries, `${k}=${String(v)}`)
+                assert.strict.deepEqual(all.log, [], `${k}=${String(v)}`)
+                assert.strict.deepEqual(all.warn, [], `${k}=${String(v)}: 未設opt.debug者無提示`)
             }
             for (let kp of [{ logDetail: undefined }, { logDetail: null }, { funLog: undefined }, { funLog: null }, { logDetail: true }, { logDetail: false }, { funLog: () => {} }, { funLog: async() => {} }, { logDetail: true, funLog: function() {} }]) {
                 let { cl } = linkCtl()
@@ -169,7 +171,7 @@ describe('unit-diaglog', function() {
             }
         })
 
-        it('伺服端: logDetail非布林、funLog非函數時拋錯, 不擴充事件物件、不掛監聽, null與undefined視為未給', function() {
+        it('伺服端: logDetail非布林、funLog非函數時視為未給(instWConverServer非有效物件之提示寫console.log), null與undefined亦同', function() {
             let bads = [
                 ['logDetail', 'true'],
                 ['logDetail', 1],
@@ -180,13 +182,19 @@ describe('unit-diaglog', function() {
                 ['funLog', false],
                 ['funLog', {}],
             ]
+            let labelS = 'instWConverServer is not an effective object, and set instWConverServer to an EventEmitter'
             for (let [k, v] of bads) {
-                let ev = evem()
-                assert.throws(() => {
-                    new WServWebdataServer(ev, { fpTableTags: `${fdTmp}/tags.json`, [k]: v })
-                }, { message: `invalid opt.${k}` }, `${k}=${String(v)}`)
-                assert.strict.equal(ev.eventNames().length, 0, '設定錯誤不掛監聽')
-                assert.strict.equal(ev.clearBroadcast, undefined, '設定錯誤不擴充事件物件')
+                let { logged, restore } = capture()
+                let s = null
+                try {
+                    s = new WServWebdataServer(undefined, { fpTableTags: `${fdTmp}/tags.json`, getUserIdByToken: () => '', [k]: v })
+                }
+                finally {
+                    restore()
+                }
+                s.clearBroadcast()
+                s.clearSync()
+                assert.strict.deepEqual(logged, { log: [[labelS]], error: [], warn: [] }, `${k}=${String(v)}`)
             }
             for (let kp of [{}, { logDetail: undefined }, { logDetail: null }, { funLog: null }, { logDetail: true }, { logDetail: false }, { funLog: () => {} }, { logDetail: true, funLog: () => {} }]) {
                 let ev = evem()
@@ -196,7 +204,8 @@ describe('unit-diaglog', function() {
             }
         })
 
-        it('checkOptLog: 回傳固定快照, 讀取opt一次(getter前後不同不影響); 型別檢核於建構子(行為同舊版getOptLog)', function() {
+        it('checkOptLog: 引數為選項讀取器, 回傳固定快照, 每鍵讀取一次(getter前後不同不影響); 型別不對者取預設', function() {
+            let rdOf = (opt) => getOptReader('unit-diaglog', opt, { keys: ['logDetail', 'funLog'] })
             let n = 0
             let f = () => {}
             let opt = {
@@ -206,12 +215,12 @@ describe('unit-diaglog', function() {
                 },
                 funLog: f,
             }
-            assert.strict.deepEqual(checkOptLog(opt), { logDetail: true, funLog: f })
+            assert.strict.deepEqual(checkOptLog(rdOf(opt)), { logDetail: true, funLog: f })
             assert.strict.equal(n, 1)
-            assert.strict.deepEqual(checkOptLog(undefined), { logDetail: false, funLog: null })
-            assert.strict.deepEqual(checkOptLog({ logDetail: null, funLog: null }), { logDetail: false, funLog: null })
-            assert.throws(() => checkOptLog({ logDetail: 'true' }), { message: 'invalid opt.logDetail' })
-            assert.throws(() => checkOptLog({ funLog: {} }), { message: 'invalid opt.funLog' })
+            assert.strict.deepEqual(checkOptLog(rdOf(undefined)), { logDetail: false, funLog: null })
+            assert.strict.deepEqual(checkOptLog(rdOf({ logDetail: null, funLog: null })), { logDetail: false, funLog: null })
+            assert.strict.deepEqual(checkOptLog(rdOf({ logDetail: 'true' })), { logDetail: false, funLog: null })
+            assert.strict.deepEqual(checkOptLog(rdOf({ funLog: {} })), { logDetail: false, funLog: null })
         })
 
     })
@@ -418,7 +427,7 @@ describe('unit-diaglog', function() {
             assert.strict.equal(detail.message.includes('***'), true)
             assert.strict.equal(detail.message.includes(ID), true, '非token之id保留')
             assert.strict.equal(detail.token, '***')
-            assert.strict.equal(detail.headers.cookie, 'k')
+            assert.strict.equal(detail.headers.cookie, '***', '鍵名含cookie者亦遮罩')
             assert.strict.equal(detail.cause instanceof Error, true)
             assert.strict.equal(detail.cause.message, 'cause ***')
         })
@@ -906,7 +915,7 @@ describe('unit-diaglog', function() {
 
         it('funLog: 取代console, 收(label, undefined)', function() {
             let funLog = genFunLog()
-            let { logged } = build(undefined, { funLog })
+            let { logged } = build(undefined, { funLog, getUserIdByToken: () => '' }) //給身分反查函數, 使無啟動提示(見unit-startupNotice)
             assert.strict.deepEqual(logged.log, [])
             assert.strict.deepEqual(funLog.calls, [[LABEL_S, undefined]])
         })
@@ -916,18 +925,18 @@ describe('unit-diaglog', function() {
             assert.strict.deepEqual(logged.log, [[LABEL_S]])
         })
 
-        it('診斷選項無效時拋錯且不輸出(診斷選項先於其餘檢查解析)', function() {
-            let { err, logged } = build(undefined, { logDetail: 'yes' })
-            assert.strict.equal(err.message, 'invalid opt.logDetail')
-            assert.strict.deepEqual(logged.log, [])
-            let r2 = build(undefined, { funLog: 'no' })
-            assert.strict.equal(r2.err.message, 'invalid opt.funLog')
-            assert.strict.deepEqual(r2.logged.log, [])
+        it('診斷選項型別不對時視為未給: 建構成功, 提示照常輸出1則', function() {
+            for (let opt of [{ logDetail: 'yes' }, { funLog: 'no' }]) {
+                let { s, err, logged } = build(undefined, opt)
+                assert.strict.equal(err, null, JSON.stringify(opt))
+                assert.strict.equal(typeof s.emit, 'function', JSON.stringify(opt))
+                assert.strict.deepEqual(logged.log, [[LABEL_S]], JSON.stringify(opt))
+            }
         })
 
         //時機與舊版相同: 提示先於其餘設定之檢查(舊版為先輸出提示再因其他設定錯誤而拋錯)
         it('提示先於其餘設定檢查: 其他設定錯誤時仍先輸出提示再拋錯(同舊版)', function() {
-            for (let [opt, msg] of [[{ fpTableTags: 123 }, 'invalid opt.fpTableTags'], [{ genTag: 'x' }, 'invalid opt.genTag'], [{ useDbOrm: true }, 'invalid opt.kpOrm when useDbOrm=true']]) {
+            for (let [opt, msg] of [[{ fpTableTags: 123 }, 'invalid opt.fpTableTags: must be a non-empty string'], [{ useDbOrm: true }, 'invalid opt.kpOrm: must be a readable object when opt.useDbOrm is true']]) {
                 let { err, logged } = build(undefined, opt)
                 assert.strict.equal(err.message, msg)
                 assert.strict.deepEqual(logged.log, [[LABEL_S]], msg)
@@ -935,7 +944,7 @@ describe('unit-diaglog', function() {
             //funLog給予時, 提示交給funLog後仍因其他設定錯誤而拋錯
             let funLog = genFunLog()
             let r = build(undefined, { funLog, fpTableTags: 123 })
-            assert.strict.equal(r.err.message, 'invalid opt.fpTableTags')
+            assert.strict.equal(r.err.message, 'invalid opt.fpTableTags: must be a non-empty string')
             assert.strict.deepEqual(funLog.calls, [[LABEL_S, undefined]])
         })
 
@@ -1048,7 +1057,8 @@ describe('unit-diaglog', function() {
             rb()
         })
 
-        it('secrets: 回傳getDiagSecrets之結果; 成員未變時沿用同一份凍結結果, 成員變動(新增、淘汰、hold、release)後重算', function() {
+        //依據: wsemi之比對器以秘密清單物件之身分快取, 換一份即整份重建; 故只在list()之成員(近期與進行中之聯集)增減時才換一份
+        it('secrets: 回傳getDiagSecrets之結果; 成員未變時沿用同一份凍結結果, 成員增減後重算', function() {
             let b = genTokenBook()
             let s0 = b.secrets()
             assert.strict.equal(b.secrets(), s0, '空清單亦沿用')
@@ -1065,15 +1075,84 @@ describe('unit-diaglog', function() {
             assert.strict.notEqual(s2, s1)
             assert.strict.equal(s2.reject.includes('tk-HELD-0001'), true)
             rel()
-            let s3 = b.secrets()
-            assert.strict.notEqual(s3, s2)
-            assert.strict.equal(s3.reject.includes('tk-HELD-0001'), true, '仍在近期清單(hold時亦記入近期)')
+            assert.strict.equal(b.secrets(), s2, '仍在近期清單(hold時亦記入近期), 成員未變')
+            for (let i = 0; i < 50; i++) {
+                b.hold('tk-HELD-0001')() //同一token之後續請求
+            }
+            assert.strict.equal(b.secrets(), s2)
             for (let i = 0; i < 200; i++) {
                 b.note(`flood-${i}-xxxx`)
             }
             let s4 = b.secrets()
             assert.strict.equal(s4.reject.includes('tk-SECRET-8841'), false, '被淘汰者離開清單')
             assert.strict.equal(b.secrets(), s4)
+        })
+
+        it('secrets: 進行中而已被擠出近期清單之token, 於release、再次記錄與淘汰時之換份與成員增減一致', function() {
+            let b = genTokenBook()
+            let rel = b.hold('tk-INFLIGHT')
+            for (let i = 0; i < 128; i++) {
+                b.note(`other-${i}-xxxx`)
+            }
+            assert.strict.equal(b.tokens.includes('tk-INFLIGHT'), false) //前提: 已被擠出近期清單
+            let s1 = b.secrets()
+            assert.strict.equal(s1.reject.includes('tk-INFLIGHT'), true, '進行中者仍在清單')
+            rel()
+            let s2 = b.secrets()
+            assert.strict.notEqual(s2, s1, '離開清單者須換一份')
+            assert.strict.equal(s2.reject.includes('tk-INFLIGHT'), false)
+
+            //已被擠出而仍進行中者再次記錄, 並擠出另一個仍進行中者: 兩者始終在清單內, 成員未變
+            let b2 = genTokenBook()
+            b2.hold('tk-HOLD-A')
+            b2.hold('tk-HOLD-B')
+            for (let i = 0; i < 127; i++) {
+                b2.note(`other-${i}-xxxx`)
+            }
+            assert.strict.deepEqual([b2.tokens.includes('tk-HOLD-A'), b2.tokens[0]], [false, 'tk-HOLD-B']) //前提: A已被擠出, B為最舊
+            let q1 = b2.secrets()
+            b2.note('tk-HOLD-A')
+            assert.strict.deepEqual([b2.tokens.at(-1), b2.tokens.includes('tk-HOLD-B')], ['tk-HOLD-A', false])
+            assert.strict.equal(b2.secrets(), q1)
+
+            //隨機記錄、保留與釋放: 每一步, 成員集合相同則沿用同一份, 不同則換一份且內容為當下之成員; 固定種子
+            let seed = 20261224
+            let rnd = (n) => {
+                seed = (seed * 1103515245 + 12345) % 2147483648
+                return Math.floor(seed / 65536) % n
+            }
+            let rels = []
+            let nSame = 0
+            let nDiff = 0
+            let keyOf = () => b.list().sort().join('|')
+            let k0 = keyOf()
+            let p0 = b.secrets()
+            for (let i = 0; i < 3000; i++) {
+                let t = `rnd-${rnd(140)}-xxxx`
+                let x = rnd(3)
+                if (x === 0) {
+                    b.note(t)
+                }
+                else if (x === 1) {
+                    rels.push(b.hold(t))
+                }
+                else if (rels.length > 0) {
+                    rels.splice(rnd(rels.length), 1)[0]()
+                }
+                let k1 = keyOf()
+                let p1 = b.secrets()
+                assert.strict.equal(p1 === p0, k1 === k0, `第${i}步`)
+                if (k1 === k0) {
+                    nSame++
+                }
+                else {
+                    nDiff++
+                    assert.strict.deepEqual(b.list().filter((v) => !p1.reject.includes(v)), [], `第${i}步`)
+                }
+                k0 = k1
+                p0 = p1
+            }
+            assert.strict.equal(nSame > 100 && nDiff > 100, true, `nSame[${nSame}] nDiff[${nDiff}]`) //前提: 兩種情形皆有發生
         })
 
     })
@@ -1112,7 +1191,7 @@ describe('unit-diaglog', function() {
             assert.strict.equal(/import getDiag from 'wsemi\/src\/getDiag\.mjs'/.test(g), true)
         })
 
-        it('diag( 站點全集: 共2處(前端1、伺服端1), label皆為字串字面值(固定詞彙), level只用字面值\'error\'', function() {
+        it('diag( 站點全集: 共3處(前端1、伺服端2), label皆為字串字面值(固定詞彙), level只用字面值\'error\'與\'warn\'', function() {
             let files = fs.readdirSync('./src').filter((f) => f.endsWith('.mjs'))
             let sites = []
             for (let f of files) {
@@ -1122,14 +1201,15 @@ describe('unit-diaglog', function() {
                     }
                 }
             }
-            assert.strict.deepEqual(sites.map((v) => v.at.split(':')[0]).sort(), ['WServWebdataClient.mjs', 'WServWebdataServer.mjs'])
+            assert.strict.deepEqual(sites.map((v) => v.at.split(':')[0]).sort(), ['WServWebdataClient.mjs', 'WServWebdataServer.mjs', 'WServWebdataServer.mjs'])
             for (let s of sites) {
                 assert.strict.equal(/diag\((['`])[^'`$]*\1/.test(s.code), true, `label須為不含內插之字串字面值: ${s.at}`)
             }
             let cl = sites.find((v) => v.at.startsWith('WServWebdataClient.mjs'))
             assert.strict.equal(/, 'error'\)$/.test(cl.code), true, '前端該站為console.error(舊isErr=true)')
-            let sv = sites.find((v) => v.at.startsWith('WServWebdataServer.mjs'))
-            assert.strict.equal(/^diag\('[^']*'\)$/.test(sv.code), true, '伺服端該站為console.log(舊版預設串流)且無細節')
+            let svs = sites.filter((v) => v.at.startsWith('WServWebdataServer.mjs')) //依行序: instWConverServer非有效物件之提示, 未給身分反查之啟動提示
+            assert.strict.equal(/^diag\('[^']*'\)$/.test(svs[0].code), true, '伺服端第1站為console.log(舊版預設串流)且無細節')
+            assert.strict.equal(/^diag\('[^']*', \{ fn: '[^']*', reason: '[^']*' \}, undefined, 'warn'\)$/.test(svs[1].code), true, '伺服端第2站為console.warn, 摘要為固定詞彙且無細節')
         })
 
     })

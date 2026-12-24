@@ -3,9 +3,8 @@ import each from 'lodash-es/each.js'
 import size from 'lodash-es/size.js'
 import iseobj from 'wsemi/src/iseobj.mjs'
 import isestr from 'wsemi/src/isestr.mjs'
-import now2str from 'wsemi/src/now2str.mjs'
-import genID from 'wsemi/src/genID.mjs'
-import isFunUsable from './isFunUsable.mjs'
+import isCallbackFun from 'wsemi/src/isCallbackFun.mjs'
+import genTagDef from './genTagDef.mjs'
 import pickTables from './pickTables.mjs'
 import removeListeners from './removeListeners.mjs'
 
@@ -34,11 +33,8 @@ function checkOpt(tableNames, kpOrm) {
     //check, 各同步表須有可監聽change事件之事件物件, 取值語意同下方掛監聽處(kpOrm[tableName])
     each(tableNames, (tableName) => {
         let ev = kpOrm[tableName]
-        if (!ev) {
-            throw new Error(`invalid kpOrm[${tableName}]`)
-        }
-        if (!isFunUsable(ev.on)) {
-            throw new Error(`kpOrm[${tableName}] can not listen to change events`)
+        if (!ev || !isCallbackFun(ev.on)) {
+            throw new Error(`invalid opt.kpOrm[${tableName}]: must be an EventEmitter`)
         }
     })
 
@@ -58,12 +54,10 @@ function WServWebdataServerSync(instWConverServer, tableNames, kpOrm, opt = {}) 
         return instWConverServer
     }
 
-    //genTag
+    //genTag, 未給或非可用之函數時用內建產生器
     let genTag = get(opt, 'genTag')
-    if (!isFunUsable(genTag)) {
-        genTag = () => {
-            return now2str() + '|' + genID(6)
-        }
+    if (!isCallbackFun(genTag)) {
+        genTag = genTagDef
     }
 
     //tableTagsSrv
@@ -76,7 +70,7 @@ function WServWebdataServerSync(instWConverServer, tableNames, kpOrm, opt = {}) 
     //check, 時間戳須為非空字串, 否則被pickTables濾除而前端永不同步; 於掛監聽與寫檔之前檢查
     each(tableTagsSrv, (v) => {
         if (!isestr(v)) {
-            throw new Error('invalid opt.genTag')
+            throw new Error('invalid opt.genTag: must return a non-empty string')
         }
     })
 

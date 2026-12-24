@@ -7,15 +7,16 @@ import WServWebdataServerExec from '../src/WServWebdataServerExec.mjs'
 import WServWebdataClient from '../src/WServWebdataClient.mjs'
 import genPollingGate from '../src/genPollingGate.mjs'
 import { genRun, linkCtl } from './tools/clientHarness.mjs'
-import { genTracer } from './tools/tracer.mjs'
+import { genTracer, drain } from './tools/tracer.mjs'
 import { genBoom, genUnreadables } from './tools/unreadable.mjs'
 import { buildTracked } from './tools/buildTracked.mjs'
+import { isTagDef } from './tools/tagDef.mjs'
 
 
 //不可讀之值(已撤銷之Proxy、陷阱拋錯之Proxy、Symbol.toStringTag取值拋錯之物件)於判斷函數之連動(帳本R20; dspec〈輸入參數之檢測機制〉§5.3 C2、§4 V11「讀取拋錯即無效」)
 //  wsemi 1.9.69起判斷函數(isobj、iseobj、isarr、isestr、isbol、haskey)對讀取即拋錯之值回false而不拋錯; 1.9.96起isfun以typeof判定, 對已撤銷之函數Proxy回true;
-//  故須走失敗通道之站點以wsemi之chkReadable(輪詢身分關卡之輸入、kpOrm、前端$fapi之末參數)與src/isFunUsable.mjs(各函數站點)明確判定, 其餘站點之判斷結果(false)本即走既定之失敗或預設通道, 本檔逐站點釘住
-//站點全集與處置見規則帳本R20、R21; 敵意值集見test/tools/unreadable.mjs; 函數站點對async generator函數與判型之收拒見unit-isFunUsable
+//  故須走失敗通道之站點以wsemi之chkReadable(輪詢身分關卡之輸入、kpOrm、前端$fapi之末參數)與isCallbackFun(各函數站點)明確判定, 其餘站點之判斷結果(false)本即走既定之失敗或預設通道, 本檔逐站點釘住
+//站點全集與處置見規則帳本R20、R21; 敵意值集見test/tools/unreadable.mjs; 函數站點對async generator函數與判型之收拒見unit-callbackFun
 describe('unit-unreadable', function() {
 
     //fdTmp, 本測試暫存檔之專用資料夾, 測完即刪
@@ -48,7 +49,7 @@ describe('unit-unreadable', function() {
     let tagKinds = () => genUnreadables(SECRET).filter((u) => u.kind === 'tag')
 
     //notFnKinds, 函數站點須拒絕者(帳本R21): 標籤不可讀者(含已撤銷與全陷阱拋錯之函數Proxy), 另加has陷阱拋錯之物件Proxy(非函數);
-    //  has陷阱拋錯之函數Proxy可讀(標籤可讀、可呼叫)而視為函數, 不在此列(見unit-isFunUsable)
+    //  has陷阱拋錯之函數Proxy可讀(標籤可讀、可呼叫)而視為函數, 不在此列(見unit-callbackFun)
     let notFnKinds = () => genUnreadables(SECRET).filter((u) => u.kind === 'tag' || (u.kind === 'has' && typeof u.value !== 'function'))
 
     describe('伺服端資料通道(站點: getUserIdByToken之回傳值)', function() {
@@ -87,17 +88,16 @@ describe('unit-unreadable', function() {
             return await pm
         }
 
-        //getUserIdByToken為使用端回調, 其回傳值經isestr判定: 非字串者(含物件、數字)本即視為空字串(無身分, 見JSDoc第11點), 不可讀之值為另一種非字串, 同處置
-        //修前isestr對不可讀之值拋錯而落入execFun收尾之catch(回error), 修後視為無身分: 表操作交authorizeExec(收到空字串, 預設拒絕), 非公開之系統函數回permission denied; 皆為最低權限, 不放寬
-        //await取回傳值時會讀其then: then取值即拋錯者(已撤銷之Proxy、get陷阱拋錯之Proxy)於await處即成為拒絕(走getUserIdByToken拒絕之既有通道, 與wsemi無關), 其餘不可讀之值(標籤取值拋錯之物件、has或ownKeys陷阱拋錯之Proxy)才到達isestr
-        it('getUserIdByToken回傳不可讀之值: 到達isestr者同其他非字串視為空字串(無身分), 表操作之authorizeExec收到空字串、非公開之系統函數被拒; await即拋錯者走拒絕通道', async function() {
+        //getUserIdByToken為使用端回調, 其回傳值經parseUserId判定: undefined、null以外之非字串者(含物件、數字)拒絕該次呼叫, 不可讀之值為另一種非字串, 同處置(不讀其屬性故不拋錯)
+        //await取回傳值時會讀其then: then取值即拋錯者(已撤銷之Proxy、get陷阱拋錯之Proxy)於await處即成為拒絕(走getUserIdByToken拒絕之既有通道, 與wsemi無關), 其餘不可讀之值(標籤取值拋錯之物件、has或ownKeys陷阱拋錯之Proxy)才到達型別判定
+        it('getUserIdByToken回傳不可讀之值: 到達型別判定者同其他非字串拒絕該次呼叫(不呼叫authorizeExec, 系統函數不執行); await即拋錯者走拒絕通道', async function() {
             this.timeout(60000)
-            let nEmpty = 0
+            let nInvalid = 0
             let nReject = 0
             for (let u of genUnreadables(SECRET)) {
                 let thenThrows = false
                 try {
-                    void u.value.then
+                    Reflect.get(u.value, 'then')
                 }
                 catch (e) {
                     thenThrows = true
@@ -119,14 +119,17 @@ describe('unit-unreadable', function() {
                     assert.strict.equal(errs.length, 1, `${u.name}: getUserIdByToken拒絕發error事件`)
                     continue
                 }
-                nEmpty++
+                nInvalid++
                 assert.strict.deepEqual(r1, { state: 'error', msg: 'permission denied' }, u.name)
-                assert.strict.deepEqual(seen, [''], `${u.name}: authorizeExec收到之userId為空字串`)
-                let r2 = await exec(inst, '[sys:getTableTags]')
+                assert.strict.deepEqual(seen, [], `${u.name}: 不呼叫authorizeExec`)
+                let r2 = await exec(inst, '[sys:getFuncList]') //公開之系統函數亦拒絕
                 assert.strict.deepEqual(r2, { state: 'error', msg: 'permission denied' }, u.name)
-                assert.strict.deepEqual(errs, [{ msg: 'permission denied', func: '[sys:getTableTags]' }], `${u.name}: 系統函數無身分之error事件`)
+                assert.strict.deepEqual(errs, [
+                    { msg: 'invalid userId: must be a string', func: 'tabA.select' },
+                    { msg: 'invalid userId: must be a string', func: '[sys:getFuncList]' },
+                ], `${u.name}: error事件不帶值`)
             }
-            assert.strict.equal(nEmpty > 0 && nReject > 0, true, `兩類皆有涵蓋(空身分${nEmpty}、拒絕${nReject})`)
+            assert.strict.equal(nInvalid > 0 && nReject > 0, true, `兩類皆有涵蓋(型別不合${nInvalid}、拒絕${nReject})`)
         })
 
     })
@@ -251,7 +254,7 @@ describe('unit-unreadable', function() {
                 let fp = `${fdTmp}/tags-kporm-${trap}.json`
                 let kpOrm = new Proxy({ tabA: evem() }, { [trap]: boom })
                 let err = tryBuild(base(kpOrm, fp))
-                assert.strict.equal(err && err.message, 'invalid opt.kpOrm when useDbOrm=true', trap)
+                assert.strict.equal(err && err.message, 'invalid opt.kpOrm: must be a readable object when opt.useDbOrm is true', trap)
                 assert.strict.equal(noLeak(err), true, trap)
                 assert.strict.equal(fs.existsSync(fp), false, `${trap}: 不寫時間戳檔`)
             }
@@ -260,7 +263,7 @@ describe('unit-unreadable', function() {
         it('kpOrm標籤不可讀(已撤銷、全陷阱拋錯、Symbol.toStringTag拋錯): 拋invalid opt.kpOrm', function() {
             for (let u of tagKinds()) {
                 let err = tryBuild(base(u.value, `${fdTmp}/tags-kporm-tag.json`))
-                assert.strict.equal(err && err.message, 'invalid opt.kpOrm when useDbOrm=true', u.name)
+                assert.strict.equal(err && err.message, 'invalid opt.kpOrm: must be a readable object when opt.useDbOrm is true', u.name)
             }
         })
 
@@ -276,7 +279,7 @@ describe('unit-unreadable', function() {
             }
             for (let u of tagKinds()) {
                 let err = tryBuild({ ...base(u.value, `${fdTmp}/tags-kporm-nosync-tag.json`), tableNamesSync: undefined })
-                assert.strict.equal(err && err.message, 'invalid opt.kpOrm when useDbOrm=true', u.name)
+                assert.strict.equal(err && err.message, 'invalid opt.kpOrm: must be a readable object when opt.useDbOrm is true', u.name)
             }
         })
 
@@ -287,7 +290,7 @@ describe('unit-unreadable', function() {
 
     })
 
-    describe('前端$fapi(站點: executeShell之chkReadable、isFunUsable(末參數)與isestr(token))', function() {
+    describe('前端$fapi(站點: executeShell之chkReadable、isCallbackFun(末參數)與isestr(token))', function() {
 
         let bound = async(log) => {
             await log.tr.wait({ type: 'hook', name: 'getServerMethods' })
@@ -459,27 +462,26 @@ describe('unit-unreadable', function() {
 
         //各設定鍵×標籤不可讀之值: 皆於建構時以invalid opt.<鍵>拋錯, 不靜默改用預設(尤其methodsExec、sysFuncsPublic之預設較寬)
         it('設定鍵(頂層)為不可讀之值: 拋對應之invalid opt.*', function() {
-            //函數站點(isFunUsable)
+            //函數站點(isCallbackFun); genTag型別不對者取內建產生器而不拋錯, 見下一案
             let keysFn = [
-                ['genTag', 'invalid opt.genTag'],
-                ['getUserIdByToken', 'invalid opt.getUserIdByToken'],
-                ['operOrm', 'invalid opt.operOrm when useDbOrm=true'],
-                ['authorizeExec', 'invalid opt.authorizeExec when useDbOrm=true'],
+                ['getUserIdByToken', 'invalid opt.getUserIdByToken: must be a function'],
+                ['operOrm', 'invalid opt.operOrm: must be a function when opt.useDbOrm is true'],
+                ['authorizeExec', 'invalid opt.authorizeExec: must be a function when opt.useDbOrm is true'],
             ]
             //以isbol判定者(含has陷阱拋錯之值)
             let keysBool = [
-                ['useDbOrm', 'invalid opt.useDbOrm when opt.operOrm is given'],
+                ['useDbOrm', 'invalid opt.useDbOrm: must be a boolean when opt.operOrm is given'],
             ]
             let boolKinds = () => genUnreadables(SECRET).filter((u) => u.kind === 'tag' || u.kind === 'has')
             //以isestr、isobj、isarr判定者(標籤不可讀之值)
             let keysCt = [
-                ['fpTableTags', 'invalid opt.fpTableTags'],
-                ['kpOrm', 'invalid opt.kpOrm when useDbOrm=true'],
-                ['tableNamesExec', 'invalid opt.tableNamesExec when useDbOrm=true'],
-                ['methodsExec', 'invalid opt.methodsExec when useDbOrm=true'],
-                ['tableNamesSync', 'invalid opt.tableNamesSync when useDbOrm=true'],
-                ['kpFunExt', 'invalid opt.kpFunExt'],
-                ['sysFuncsPublic', 'invalid opt.sysFuncsPublic'],
+                ['fpTableTags', 'invalid opt.fpTableTags: must be a non-empty string'],
+                ['kpOrm', 'invalid opt.kpOrm: must be a readable object when opt.useDbOrm is true'],
+                ['tableNamesExec', 'invalid opt.tableNamesExec: must be an array of non-empty strings when opt.useDbOrm is true'],
+                ['methodsExec', 'invalid opt.methodsExec: must be an array of non-empty strings'],
+                ['tableNamesSync', 'invalid opt.tableNamesSync: must be an array of non-empty strings'],
+                ['kpFunExt', 'invalid opt.kpFunExt: must be a plain object'],
+                ['sysFuncsPublic', `invalid opt.sysFuncsPublic: must be an array of '[sys:getFuncList]', '[sys:getTableTags]', '[sys:polling]'`],
             ]
             for (let [keys, kinds] of [[keysFn, notFnKinds()], [keysBool, boolKinds()], [keysCt, tagKinds()]]) {
                 for (let [key, msg] of keys) {
@@ -492,13 +494,24 @@ describe('unit-unreadable', function() {
             }
         })
 
+        it('genTag為不可讀之值: 視為未給, 同步表之時間戳取自內建產生器', function() {
+            for (let u of notFnKinds()) {
+                let srv = new WServWebdataServer(evem(), { ...validBase(), genTag: u.value })
+                let tags = srv.getTableTags()
+                srv.clearBroadcast()
+                srv.clearSync()
+                assert.strict.deepEqual(Object.keys(tags), ['tabA'], u.name)
+                assert.strict.equal(isTagDef(tags.tabA), true, `${u.name}: ${tags.tabA}`)
+            }
+        })
+
         it('設定鍵(陣列元素與kpFunExt之值)為不可讀之值: 拋對應之invalid opt.*[...]', function() {
             let cases = [
-                [{ tableNamesExec: [null] }, 'invalid opt.tableNamesExec[0] when useDbOrm=true'],
-                [{ methodsExec: [null] }, 'invalid opt.methodsExec[0] when useDbOrm=true'],
-                [{ tableNamesSync: [null] }, 'invalid opt.tableNamesSync[0] when useDbOrm=true'],
-                [{ sysFuncsPublic: [null] }, 'invalid opt.sysFuncsPublic[0]'],
-                [{ kpFunExt: { f1: null } }, 'invalid opt.kpFunExt[f1]'],
+                [{ tableNamesExec: [null] }, 'invalid opt.tableNamesExec[0]: must be a non-empty string'],
+                [{ methodsExec: [null] }, 'invalid opt.methodsExec[0]: must be a non-empty string'],
+                [{ tableNamesSync: [null] }, 'invalid opt.tableNamesSync[0]: must be a non-empty string'],
+                [{ sysFuncsPublic: [null] }, `invalid opt.sysFuncsPublic[0]: must be one of '[sys:getFuncList]', '[sys:getTableTags]', '[sys:polling]'`],
+                [{ kpFunExt: { f1: null } }, 'invalid opt.kpFunExt[f1]: must be a function'],
             ]
             for (let [patch, msg] of cases) {
                 let key = Object.keys(patch)[0]
@@ -518,7 +531,7 @@ describe('unit-unreadable', function() {
                 let srv = new WServWebdataServer(inst, { fpTableTags: `${fdTmp}/tags-cfg2.json`, useDbOrm: u.value })
                 let pm = genPm()
                 srv.emit('execute', 'tabA.select', { __sysToken__: 'tokU1', __sysInputArgs__: [] }, pm)
-                assert.strict.deepEqual(await pm, { state: 'error', msg: 'invalid func[tabA.select]' }, u.name)
+                assert.strict.deepEqual(await pm, { state: 'error', msg: 'can not find function' }, u.name)
                 srv.clearBroadcast()
                 srv.clearSync()
             }
@@ -529,7 +542,7 @@ describe('unit-unreadable', function() {
             for (let u of genUnreadables(SECRET)) {
                 let logs = []
                 let build = () => {
-                    let srv = new WServWebdataServer(u.value, { fpTableTags: `${fdTmp}/tags-cfg3.json`, funLog: (...args) => logs.push(args) })
+                    let srv = new WServWebdataServer(u.value, { fpTableTags: `${fdTmp}/tags-cfg3.json`, getUserIdByToken: () => '', funLog: (...args) => logs.push(args) })
                     srv.clearBroadcast()
                     srv.clearSync()
                 }
@@ -570,12 +583,30 @@ describe('unit-unreadable', function() {
             assert.strict.equal(tryBuild(linkCtl().cl, validBase()), null)
         })
 
-        it('設定鍵為不可讀之值: 拋對應之invalid opt.*', function() {
-            let keys = ['getToken', 'getServerMethods', 'recvData', 'getRefreshState', 'getRefreshTable', 'getBeforeUpdateTableTags', 'getAfterUpdateTableTags']
+        it('四個選填之回調函數為不可讀之值: 視為未給, 首次同步照常完成且無error事件', async function() {
+            this.timeout(60000)
+            let logs = []
+            for (let key of ['getRefreshState', 'getRefreshTable', 'getBeforeUpdateTableTags', 'getAfterUpdateTableTags']) {
+                for (let u of notFnKinds()) {
+                    logs.push({ note: `${key} × ${u.name}`, log: run(linkCtl().cl, { [key]: u.value }, { raw: [key] }) })
+                }
+            }
+            await Promise.all(logs.map(({ log }) => log.tr.wait({ type: 'hook', name: 'recvData' })))
+            await drain()
+            for (let { note, log } of logs) {
+                assert.strict.deepEqual(log.recv, [{ tableName: 'tabA', data: [{ id: 'row-of-tabA.select' }] }], note)
+                assert.strict.deepEqual(log.errors, [], note)
+                log.cl.clearBroadcast()
+                log.cl.clearSync()
+            }
+        })
+
+        it('getToken與必填之設定鍵為不可讀之值: 拋對應之invalid opt.*', function() {
+            let keys = ['getToken', 'getServerMethods', 'recvData']
             for (let key of keys) {
                 for (let u of notFnKinds()) {
                     let err = tryBuild(linkCtl().cl, { ...validBase(), [key]: u.value })
-                    assert.strict.equal(err && err.message, `invalid opt.${key}`, `${key} × ${u.name}`)
+                    assert.strict.equal(err && err.message, `invalid opt.${key}: must be a function`, `${key} × ${u.name}`)
                     assert.strict.equal(noLeak(err), true, `${key} × ${u.name}`)
                 }
             }

@@ -20,6 +20,7 @@ describe('api-authorizeExec', function() {
     let fapi = null
     let tok = 'tokOk'
     let cnt = { orm: 0, auth: 0 }
+    let srvErrs = [] //伺服端之error事件
 
     before(async function() {
         fs.mkdirSync(fdTmp, { recursive: true })
@@ -57,7 +58,9 @@ describe('api-authorizeExec', function() {
                 },
             },
         })
-        srv.on('error', () => {})
+        srv.on('error', (err) => {
+            srvErrs.push(err)
+        })
 
         cl = new WConverhpClient({ url: `http://localhost:${port}` })
         fapi = await new Promise((resolve, reject) => {
@@ -119,12 +122,16 @@ describe('api-authorizeExec', function() {
         })
     })
 
-    //R04, R15: Error物件經w-conver-hapi序列化後成為'Error: 訊息'字串
-    it('授權函數拋Error時前端收到Error: 訊息字串', async function() {
+    //R04, R15: 授權函數拋Error代表檢查本身失敗, 前端只收到固定訊息, 原錯誤只進伺服端之error事件
+    it('授權函數拋Error時前端收到permission denied字串, 不含原錯誤之訊息', async function() {
+        srvErrs.length = 0
+        let n = cnt.orm
         await assert.rejects(fapi.tabErr.select({}), (err) => {
-            assert.strict.equal(err, 'Error: errAuthObj')
+            assert.strict.equal(err, 'permission denied')
             return true
         })
+        assert.strict.equal(cnt.orm, n)
+        assert.strict.deepEqual(srvErrs, [{ msg: 'authorizeExec error', func: 'tabErr.select', err: new Error('errAuthObj') }])
     })
 
     //R06
@@ -134,7 +141,7 @@ describe('api-authorizeExec', function() {
         assert.strict.equal(cnt.auth, n)
     })
 
-    //R13: 修正前前端收到'execFun func[tabA.select] has an error: undefined'
+    //R13: 非Error之拒絕值原樣到達前端
     it('getUserIdByToken reject字串時前端收到原字串', async function() {
         tok = 'tokRejectStr'
         try {
@@ -152,7 +159,7 @@ describe('api-authorizeExec', function() {
     it('Object.prototype之名稱不可呼叫', async function() {
         for (let name of ['constructor', 'toString', '__proto__']) {
             let r = await cl.execute(name, { __sysInputArgs__: [], __sysToken__: 'tokOk' })
-            assert.strict.deepEqual(r, { state: 'error', msg: `invalid func[${name}]` }, name)
+            assert.strict.deepEqual(r, { state: 'error', msg: 'can not find function' }, name)
         }
     })
 

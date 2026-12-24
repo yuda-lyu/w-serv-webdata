@@ -43,8 +43,9 @@ let zeros = () => {
 
 
 //genRun, 建立run: 建構前端並收集事件(rawErrors為error事件之原值, hooks為有給之回調函數之呼叫次數), 建構者記入cleans供測完停止
+//  raw為不包裝而原值交給前端之回調函數名: 測回調函數本身不可用(已撤銷之Proxy、async generator函數等)者須列入, 否則包裝後即成為可用之函數
 let genRun = (WServWebdataClient, cleans) => {
-    return (cl, opt = {}) => {
+    return (cl, opt = {}, { raw = [] } = {}) => {
         let log = { recv: [], errors: [], rawErrors: [], after: 0, fapi: null, cl: null, hooks: {}, tr: genTracer() }
         let hasLink = Array.isArray(cl.__subs) //假通訊層(linkCtl、linkSig)自行記錄exec與execEnd, 轉給本前端之記錄器
         if (hasLink) {
@@ -87,7 +88,7 @@ let genRun = (WServWebdataClient, cleans) => {
         }
         for (let k of hookNames) {
             let fn = kp[k]
-            if (typeof fn !== 'function') {
+            if (typeof fn !== 'function' || raw.includes(k)) {
                 continue //未給者維持未給, 走本套件「回調函數未給」之路徑
             }
             log.hooks[k] = 0

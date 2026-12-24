@@ -5,19 +5,23 @@ import uniq from 'lodash-es/uniq.js'
 import keys from 'lodash-es/keys.js'
 import isobj from 'wsemi/src/isobj.mjs'
 import iseobj from 'wsemi/src/iseobj.mjs'
-import isarr from 'wsemi/src/isarr.mjs'
+import isPlainObj from 'wsemi/src/isPlainObj.mjs'
 import isestr from 'wsemi/src/isestr.mjs'
 import isbol from 'wsemi/src/isbol.mjs'
-import cstr from 'wsemi/src/cstr.mjs'
+import isErr from 'wsemi/src/isErr.mjs'
+import isCallbackFun from 'wsemi/src/isCallbackFun.mjs'
 import haskey from 'wsemi/src/haskey.mjs'
 import arrPull from 'wsemi/src/arrPull.mjs'
 import pm2resolve from 'wsemi/src/pm2resolve.mjs'
 import evEmit from 'wsemi/src/evEmit.mjs'
-import getErrorMessage from 'wsemi/src/getErrorMessage.mjs'
+import getOptReader from 'wsemi/src/getOptReader.mjs'
 import { getFuncPath, isBindableFuncPath, findFuncPathConflict } from './funcPath.mjs'
 import checkFind from './checkFind.mjs'
-import isFunUsable from './isFunUsable.mjs'
-import { genDiag } from './genDiag.mjs'
+import { readRequired, readList } from './readOpt.mjs'
+import callCheck from './callCheck.mjs'
+import parseToken from './parseToken.mjs'
+import parseUserId from './parseUserId.mjs'
+import { genDiag, genOwnMask } from './genDiag.mjs'
 import genTokenBook from './genTokenBook.mjs'
 
 
@@ -29,10 +33,8 @@ let ownMsg = (s) => {
 }
 
 
-//isGiven, 有給(不為undefined與null), 有給卻無效之設定須拋錯, 不可靜默改用預設
-let isGiven = (v) => {
-    return v !== undefined && v !== null
-}
+//OPT_KEYS, 直接建構WServWebdataServerExec時之選項, 建構時依序各讀取一次; 其中tableNames、methods對應對外參數名tableNamesExec、methodsExec
+const OPT_KEYS = ['getUserIdByToken', 'useDbOrm', 'operOrm', 'tableNames', 'methods', 'authorizeExec', 'kpFunExt', 'sysFuncsPublic', 'checkTimeoutMs', 'kpFunSys', 'isSysPollingActive', 'diag', 'book']
 
 
 //methodsFind, 第1參數為find(查詢條件)之表操作方法, 其input來自不可信之前端, 須先經checkFind白名單檢核
@@ -43,8 +45,46 @@ let methodsFind = ['select', 'delAll']
 let sysFuncs = ['[sys:getFuncList]', '[sys:getTableTags]', '[sys:polling]']
 
 
+//sysFuncsDesc, 設定檢查訊息所列之系統函數全集
+let sysFuncsDesc = map(sysFuncs, (v) => `'${v}'`).join(', ')
+
+
+//StageError, authorizeExec(含逾時)與operOrm所拋Error之內部標記(不匯出), 只含階段名與原錯誤: 兩者為伺服器自己之檢查與資料庫操作, 其Error不回給遠端, 由execFunCore依階段回固定訊息並發error事件
+//以拒絕值攜帶而不用共用變數, 使並發之呼叫各得自己之錯誤
+class StageError {
+    constructor(stage, err) {
+        this.stage = stage
+        this.err = err
+    }
+}
+
+
+//isStageError, 讀取原型即拋錯者(例如後端函數以已撤銷之Proxy拒絕)視為否
+let isStageError = (v) => {
+    try {
+        return v instanceof StageError
+    }
+    catch (err) {
+        return false
+    }
+}
+
+
+//toStage, 只包裝Error; 其餘拒絕值為使用端刻意給前端之值(例如語系鍵), 原樣
+let toStage = (stage, err) => {
+    return isErr(err) ? new StageError(stage, err) : err
+}
+
+
+//kpStageMsg, 各階段之Error對遠端之固定訊息
+let kpStageMsg = {
+    authorizeExec: 'permission denied',
+    operOrm: 'can not execute function',
+}
+
+
 //buildFuncs
-function buildFuncs(tableNames, methods, operOrm, authorizeExec) {
+function buildFuncs(tableNames, methods, operOrm, authorizeExec, checkTimeoutMs) {
     let funcs = {}
 
     //存取[ORM]資料表函數
@@ -66,16 +106,26 @@ function buildFuncs(tableNames, methods, operOrm, authorizeExec) {
                     input = rc.find
                 }
 
-                //authorizeExec, 預設拒絕, 回傳嚴格等於true才放行, 拒絕時不呼叫operOrm; 授權函數拋錯或reject時其值原樣轉出, 經execFun之pm2resolve成為回應之msg
-                let b = await authorizeExec({ userId, tableName, methodName, input })
+                //authorizeExec, 預設拒絕, 回傳嚴格等於true才放行, 拒絕時不呼叫operOrm; 限時, 逾時一律拒絕(其後才得到之true不執行operOrm)
+                //授權函數reject非Error之值者原樣轉出, 經execFun之pm2resolve成為回應之msg; 拋出Error(含逾時)者包成StageError
+                let b = false
+                try {
+                    b = await callCheck('authorizeExec', authorizeExec, checkTimeoutMs, [{ userId, tableName, methodName, input }])
+                }
+                catch (err) {
+                    return Promise.reject(toStage('authorizeExec', err))
+                }
                 if (b !== true) {
                     return Promise.reject(ownMsg('permission denied')) //須reject字串, 若用Error物件, 序列化後前端收到的是'Error: permission denied'
                 }
 
-                //呼叫ORM的泛用接口procCommon
-                let r = await operOrm(userId, tableName, methodName, input)
-
-                return r
+                //呼叫ORM的泛用接口procCommon, 為執行工作而非檢查, 不設時限; 拒絕值之處理同上
+                try {
+                    return await operOrm(userId, tableName, methodName, input)
+                }
+                catch (err) {
+                    return Promise.reject(toStage('operOrm', err))
+                }
             }
 
         })
@@ -85,115 +135,111 @@ function buildFuncs(tableNames, methods, operOrm, authorizeExec) {
 }
 
 
+//readFuncs, 讀取kpFunExt之各函數: 走訪自有可列舉之字串鍵, 每鍵只讀一次, 存入無原型之快照供其後使用(檢查之值即使用之值); 讀取拋錯或非函數者拋錯, 不帶原錯誤文字
+//why: 不用lodash之each, 其以length鍵判定類陣列而改以索引走訪(含數字之length鍵者, 其餘鍵全被略過而靜默遺失), 且不攔讀取之拋錯
+let readFuncs = (kp) => {
+    let ks = null
+    try {
+        ks = Object.keys(kp)
+    }
+    catch (err) {}
+    if (ks === null) {
+        throw new Error('invalid opt.kpFunExt: must be a plain object')
+    }
+    let r = Object.create(null)
+    for (let k of ks) {
+        let v = null
+        try {
+            v = kp[k]
+        }
+        catch (err) {}
+        if (!isCallbackFun(v)) {
+            throw new Error(`invalid opt.kpFunExt[${k}]: must be a function`)
+        }
+        r[k] = v
+    }
+    return r
+}
+
+
 /**
- * 解析與檢查資料通道之設定, 無副作用(不呼叫使用端函數、不修改輸入), 設定錯誤時拋錯
+ * 解析與檢查資料通道之設定, 無副作用(不呼叫使用端函數、不修改輸入), 設定錯誤時拋錯; 訊息一律用WServWebdataServer對外之參數名
  *
- * @param {Object} [opt={}] 輸入設定物件, 鍵同WServWebdataServerExec之opt
+ * @param {Function} rd 輸入選項讀取器(wsemi之getOptReader), 鍵同WServWebdataServer之opt
+ * @param {Object} [kpKey={}] 輸入鍵名對照, 供直接建構WServWebdataServerExec時用
+ * @param {String} [kpKey.tableNames='tableNamesExec'] 輸入表名清單之鍵名
+ * @param {String} [kpKey.methods='methodsExec'] 輸入方法清單之鍵名
  * @returns {Object} 回傳正規化後之設定, 另含表操作之函數名陣列pathNames
  */
-function parseOpt(opt = {}) {
+function parseOpt(rd, { tableNames: keyTableNames = 'tableNamesExec', methods: keyMethods = 'methodsExec' } = {}) {
 
     //getUserIdByToken, 由外部提供呼叫函數, 提供token回傳使用userID; 有給卻非函數時拋錯, 否則全部呼叫會靜默變成匿名
-    let getUserIdByToken = get(opt, 'getUserIdByToken', null)
-    if (isGiven(getUserIdByToken) && !isFunUsable(getUserIdByToken)) {
-        throw new Error('invalid opt.getUserIdByToken')
-    }
-    if (!isFunUsable(getUserIdByToken)) {
-        getUserIdByToken = async () => {
-            return ''
-        }
-    }
+    let getUserIdByToken = rd.strict('getUserIdByToken', async () => {
+        return ''
+    }, isCallbackFun, 'a function')
 
-    //useDbOrm
-    let useDbOrm = get(opt, 'useDbOrm', null)
-    if (!isbol(useDbOrm)) {
-        useDbOrm = false
-    }
+    //useDbOrm, 非布林者視為未指定而關閉資料通道(另給了資料通道之設定者由WServWebdataServer拒絕)
+    let useDbOrm = rd('useDbOrm', false, isbol, 'a boolean', 'false')
 
     //operOrm, ORM的泛用接口procCommon
     let operOrm = null
     if (useDbOrm) {
-        operOrm = get(opt, 'operOrm', null)
-        if (!isFunUsable(operOrm)) {
-            throw new Error('invalid opt.operOrm when useDbOrm=true')
-        }
+        operOrm = readRequired(rd, 'operOrm', isCallbackFun, 'a function when opt.useDbOrm is true')
     }
 
-    //tableNames, 指定能被呼叫的表名, 各表名需隸屬於ORM, 才能被ORM的泛用接口procCommon處理; 訊息用WServWebdataServer對外之參數名
+    //tableNames, 指定能被呼叫的表名, 各表名需隸屬於ORM, 才能被ORM的泛用接口procCommon處理
     let tableNames = []
     if (useDbOrm) {
-        tableNames = get(opt, 'tableNames', null)
-        if (!isarr(tableNames)) {
-            throw new Error('invalid opt.tableNamesExec when useDbOrm=true')
-        }
-        each(tableNames, (v, i) => {
-            if (!isestr(v)) {
-                throw new Error(`invalid opt.tableNamesExec[${i}] when useDbOrm=true`)
-            }
+        tableNames = readList(rd, keyTableNames, {
+            name: 'tableNamesExec',
+            required: true,
+            desc: 'an array of non-empty strings when opt.useDbOrm is true',
+            checkItem: isestr,
+            descItem: 'a non-empty string',
         })
-        tableNames = [...tableNames] //快照, 避免建構期間外部修改
     }
 
-    //methods
+    //methods, 有給但非陣列(含讀取拋錯)時拋錯, 不可靜默改用預設而開放寫入方法
     let methods = []
     if (useDbOrm) {
-        methods = get(opt, 'methods', null)
+        methods = readList(rd, keyMethods, {
+            name: 'methodsExec',
+            desc: 'an array of non-empty strings',
+            checkItem: isestr,
+            descItem: 'a non-empty string',
+        })
         if (methods === null) {
             // methods = ['select', 'insert', 'save', 'del', 'dellAll']
             methods = ['select', 'insert', 'save', 'del']
         }
-        else if (!isarr(methods)) {
-            throw new Error('invalid opt.methodsExec when useDbOrm=true') //有給但非陣列時拋錯, 不可靜默改用預設而開放寫入方法
-        }
-        each(methods, (v, i) => {
-            if (!isestr(v)) {
-                throw new Error(`invalid opt.methodsExec[${i}] when useDbOrm=true`)
-            }
-        })
-        methods = [...methods] //快照, 避免建構期間外部修改
     }
 
     //authorizeExec, 表操作之授權函數, 資料通道是資料表直接開放給前端之處, 表操作之授權在此, operOrm可能亦被伺服端程式呼叫而分不出呼叫來源故不負責授權
     let authorizeExec = null
     if (useDbOrm) {
-        authorizeExec = get(opt, 'authorizeExec', null)
-        if (!isFunUsable(authorizeExec)) {
-            throw new Error('invalid opt.authorizeExec when useDbOrm=true')
-        }
+        authorizeExec = readRequired(rd, 'authorizeExec', isCallbackFun, 'a function when opt.useDbOrm is true')
     }
 
-    //kpFunExt, 使用端提供之擴充函數; 有給須為純物件且各值須為函數, 否則拋錯(例如陣列、模組命名空間物件原會被靜默捨棄)
-    let kpFunExt = get(opt, 'kpFunExt', null)
-    if (isGiven(kpFunExt) && !isobj(kpFunExt)) {
-        throw new Error('invalid opt.kpFunExt')
-    }
-    if (!isobj(kpFunExt)) {
-        kpFunExt = {}
-    }
-    each(kpFunExt, (v, k) => {
-        if (!isFunUsable(v)) {
-            throw new Error(`invalid opt.kpFunExt[${k}]`)
-        }
-    })
+    //kpFunExt, 使用端提供之擴充函數; 有給須為一般物件且各值須為函數, 否則拋錯(類別實例等其原型上之函數不會被走訪, 接受即靜默遺失; isPlainObj收模組命名空間物件, 故併用isobj拒絕); 其後一律用快照
+    let kpFunExt = readFuncs(rd.strict('kpFunExt', {}, (v) => {
+        return isobj(v) && isPlainObj(v)
+    }, 'a plain object'))
 
-    //kpFunSys, 本套件內部提供之系統函數(例如[sys:getTableTags]), 與kpFunExt分開傳入, 不受kpFunExt之命名限制
-    let kpFunSys = get(opt, 'kpFunSys', null)
+    //checkTimeoutMs, 檢查函數(getUserIdByToken、authorizeExec)每次呼叫之時限, 無效取預設
+    let checkTimeoutMs = rd.int('checkTimeoutMs', 10000, { use: 'timer', min: 1 }, 'an integer from 1 to 2147483647')
 
     //sysFuncsPublic, 無須身分(getUserIdByToken得空字串)即可呼叫之系統函數, 未列者須getUserIdByToken得非空字串; 有給須為陣列且元素須為系統函數名, 否則拋錯(不可靜默忽略而使部署方以為已公開或已收緊)
     //預設三者皆公開(相容既有行為: 已發布之前端元件輪詢不帶token, 預設收緊會使其同步失效; 跨套件原則: 框架預設多為放行, 使用方須自行設定), 建議使用端於前端改用帶token之元件後設為只公開['[sys:getFuncList]']
-    let sysFuncsPublic = get(opt, 'sysFuncsPublic', null)
-    if (!isGiven(sysFuncsPublic)) {
+    let sysFuncsPublic = readList(rd, 'sysFuncsPublic', {
+        desc: `an array of ${sysFuncsDesc}`,
+        checkItem: (v) => {
+            return sysFuncs.includes(v)
+        },
+        descItem: `one of ${sysFuncsDesc}`,
+    })
+    if (sysFuncsPublic === null) {
         sysFuncsPublic = ['[sys:getFuncList]', '[sys:polling]', '[sys:getTableTags]']
     }
-    else if (!isarr(sysFuncsPublic)) {
-        throw new Error('invalid opt.sysFuncsPublic')
-    }
-    sysFuncsPublic = [...sysFuncsPublic] //快照, 避免建構期間外部修改; 先取快照再檢查, 檢查之值即使用之值(陣列自訂迭代器使展開與索引所見不同時, 不致檢查通過而使用另一份)
-    each(sysFuncsPublic, (v, i) => {
-        if (!sysFuncs.includes(v)) {
-            throw new Error(`invalid opt.sysFuncsPublic[${i}]`)
-        }
-    })
 
     //pathNames, 表操作之函數名
     let pathNames = []
@@ -218,7 +264,8 @@ function parseOpt(opt = {}) {
         return getFuncPath(pathName)[0]
     }))
 
-    each(kpFunExt, (v, k) => {
+    let namesExt = Object.keys(kpFunExt)
+    each(namesExt, (k) => {
 
         //check, 系統函數之名稱保留
         if (k.startsWith('[sys:')) {
@@ -239,7 +286,7 @@ function parseOpt(opt = {}) {
     })
 
     //check, 不同函數名不得綁到同一路徑(別名), 亦不得互為前綴(葉與父), 否則前端綁定時互相覆蓋, 涵蓋表操作彼此與kpFunExt彼此
-    let r = findFuncPathConflict([...pathNames, ...keys(kpFunExt)])
+    let r = findFuncPathConflict([...pathNames, ...namesExt])
     if (r !== null) {
         let from = (name) => {
             return pathNames.includes(name) ? 'table operation' : 'kpFunExt'
@@ -255,8 +302,8 @@ function parseOpt(opt = {}) {
         methods,
         authorizeExec,
         kpFunExt,
-        kpFunSys,
         sysFuncsPublic,
+        checkTimeoutMs,
         pathNames,
     }
 }
@@ -269,32 +316,43 @@ function WServWebdataServerExec(instWConverServer, opt = {}) {
         throw new Error('invalid instWConverServer')
     }
 
+    //rd, 選項讀取器, 全部選項皆由此讀取
+    let rd = getOptReader('w-serv-webdata WServWebdataServerExec', opt, { keys: OPT_KEYS })
+
     //parseOpt, 設定之檢查集中於此(單一擁有者), WServWebdataServer於建構任何元件之前亦先呼叫
-    let { getUserIdByToken, useDbOrm, operOrm, tableNames, methods, authorizeExec, kpFunExt, kpFunSys, sysFuncsPublic } = parseOpt(opt)
+    let { getUserIdByToken, useDbOrm, operOrm, tableNames, methods, authorizeExec, kpFunExt, sysFuncsPublic, checkTimeoutMs } = parseOpt(rd, { tableNames: 'tableNames', methods: 'methods' })
+
+    //kpFunSys, 內部選項(由WServWebdataServer交入): 本套件內部提供之系統函數(例如[sys:getTableTags]), 與kpFunExt分開傳入, 不受kpFunExt之命名限制
+    let kpFunSys = rd.read('kpFunSys')
 
     //isSysPollingActive, 內部選項(由WServWebdataServer交入): [sys:polling]是否仍由w-serv-broadcast處理(其opt.verifyPolling已含身分關卡), 未給時視為否(此時輪詢回invalid token)
-    let isSysPollingActive = get(opt, 'isSysPollingActive', null)
-    if (!isFunUsable(isSysPollingActive)) {
+    let isSysPollingActive = rd.read('isSysPollingActive')
+    if (!isCallbackFun(isSysPollingActive)) {
         isSysPollingActive = () => {
             return false
         }
     }
 
-    //diag, book, 內部選項(由WServWebdataServer交入): 診斷輸出實例與伺服端收到之token紀錄, 供回給遠端之錯誤訊息與error事件遮罩; 未給(直接建構本函數)時自建(無診斷輸出, 僅遮罩)
-    let diag = get(opt, 'diag', null)
-    let book = get(opt, 'book', null)
-    if (!isFunUsable(get(diag, 'mask')) || !isFunUsable(get(diag, 'err')) || !isFunUsable(get(book, 'hold'))) {
+    //diag, book, 內部選項(由WServWebdataServer交入): 診斷輸出實例與已反查得身分之token紀錄, 供回給遠端之錯誤訊息與error事件遮罩; 未給(直接建構本函數)時自建(無診斷輸出, 僅遮罩)
+    let diag = rd.read('diag')
+    let book = rd.read('book')
+    if (!isCallbackFun(get(diag, 'mask')) || !isCallbackFun(get(diag, 'err')) || !isCallbackFun(get(book, 'hold'))) {
         book = genTokenBook()
         diag = genDiag({ logDetail: false, funLog: null }, book)
     }
 
-    //maskResult, 回給遠端之函數結果: 成功之資料(state為success)原樣; 其餘(error、cancelled)之msg為後端函數、授權函數或使用端回調之拒絕值(外來值), 經diag.mask遮罩憑證樣式(網址帳密、password、token、Bearer等)與已知token(ORM層之diag.err為主防線, 此為再過一層);
+    //emitErr, 發出error事件, 監聽者拋錯時由evEmit隔離, 不中斷流程; 一律於pm.resolve之後呼叫(先回應再發事件)
+    let emitErr = (err) => {
+        evEmit(instWConverServer, 'error', [err])
+    }
+
+    //maskResult, 回給遠端之函數結果: 成功之資料(state為success)原樣; 其餘(error、cancelled)之msg為後端函數、授權函數或使用端回調之拒絕值(外來值), 經own.mask(本請求之遮罩, 見execFun)遮罩憑證樣式(網址帳密、password、token、Bearer等)、本請求之token與已知token(ORM層之diag.err為主防線, 此為再過一層);
     //不含應遮罩者原物件原樣, 本套件自身以固定詞彙組成之拒絕訊息(ownMsgs)不經遮罩
-    let maskResult = (r) => {
+    let maskResult = (r, own) => {
         if (!isobj(r) || r.state === 'success' || (typeof r.msg === 'string' && ownMsgs.has(r.msg))) {
             return r
         }
-        let m = diag.mask(r.msg)
+        let m = own.mask(r.msg)
         return m === r.msg ? r : { ...r, msg: m }
     }
 
@@ -303,13 +361,14 @@ function WServWebdataServerExec(instWConverServer, opt = {}) {
     if (useDbOrm) {
 
         //buildFuncs
-        funcs = buildFuncs(tableNames, methods, operOrm, authorizeExec)
+        funcs = buildFuncs(tableNames, methods, operOrm, authorizeExec, checkTimeoutMs)
         // console.log('funcs(buildFuncs)', funcs)
 
     }
-    each(kpFunExt, (v, k) => { //add ext. async funcs
-        funcs[k] = v
-    })
+    let namesExt = new Set(Object.keys(kpFunExt)) //kpFunExt之函數名, 建構時之快照
+    for (let k of namesExt) { //add ext. async funcs
+        funcs[k] = kpFunExt[k]
+    }
     // console.log('funcs(kpFunExt)', funcs)
     if (iseobj(kpFunSys)) { //add sys. funcs
         each(kpFunSys, (v, k) => {
@@ -317,28 +376,28 @@ function WServWebdataServerExec(instWConverServer, opt = {}) {
         })
     }
 
-    //execFun, 收到之token記錄於book並保留至本請求結束(含下方收尾之回應與事件遮罩), 使進行中請求之token不被近期上限(128個)淘汰而漏遮
-    //收尾之catch不可再拋錯: getErrorMessage不拋錯, diag.mask與diag.err不拋錯, 事件經evEmit隔離監聽者之拋錯
+    //execFun, req為本請求之狀態: own為本請求之遮罩, 取得token前為共用者(diag), 取得後改為先套共用者再遮自己之token(genOwnMask), 故不論反查結果為何, 本請求自己之回應與事件皆遮住自己之token;
+    //release為共用清單之釋放函數: 反查得非空身分之後token才記錄於book, 並保留至本請求結束(含下方收尾之回應與事件遮罩), 使進行中請求之token不被近期上限(128個)淘汰而漏遮
+    //why: 共用清單作用於全部使用者之訊息, 其內容須來自已確認之身分; 未通過反查者只遮其自己之輸出
+    //收尾之catch不可再拋錯: own.err不拋錯, 事件經evEmit隔離監聽者之拋錯; 內部錯誤之原文只進事件, 對遠端回固定訊息
     async function execFun(func, input, pm) {
-        let release = null
+        let req = { own: diag, release: null }
         try {
-            return await execFunCore(func, input, pm, (token) => {
-                release = book.hold(token)
-            })
+            return await execFunCore(func, input, pm, req)
         }
         catch (err) {
-            pm.resolve({ state: 'error', msg: diag.mask(`execFun func[${func}] has an error: ${getErrorMessage(err)}`) }) //先回應再發事件
-            evEmit(instWConverServer, 'error', [diag.err(err)])
+            pm.resolve({ state: 'error', msg: 'can not execute function' })
+            emitErr({ msg: 'can not execute function', func, err: req.own.err(err) })
         }
         finally {
-            if (release !== null) {
-                release()
+            if (req.release !== null) {
+                req.release()
             }
         }
     }
 
-    //execFunCore, hold為取得token後呼叫之記錄函數
-    async function execFunCore(func, input, pm, hold) {
+    //execFunCore, 取得token後設定req.own, 反查得非空身分後設定req.release(見execFun)
+    async function execFunCore(func, input, pm, req) {
         // console.log('execFun', func, input)
 
         //check, 必要檢測, 有些防火牆會刪除或修改封包內容, 導致無法解析func或input, 進而會導致後續取得sysToken或sysInput失效, 為避免誤判須先行偵測func, 若無func多半是封包被修改導致
@@ -358,14 +417,21 @@ function WServWebdataServerExec(instWConverServer, opt = {}) {
             return //略過
         }
 
-        //get token, 將內部token提出
-        let token = ''
+        //get token, 將內部token提出; 長度超過上限者於反查之前拒絕(其後供遮罩用而留存, 其長度須有界), 不發事件(事件數不得由遠端決定)
         if (!haskey(input, '__sysToken__')) {
             pm.resolve({ state: 'error', msg: 'invalid token' })
             return pm //提前離開
         }
-        token = cstr(input.__sysToken__)
-        hold(token)
+        let rt = parseToken(input.__sysToken__)
+        if (!rt.ok) {
+            pm.resolve({ state: 'error', msg: 'invalid token' })
+            return pm //提前離開
+        }
+        let token = rt.token
+
+        //own, 本請求之遮罩, 其後之回應與事件一律用此, 不用diag
+        let own = genOwnMask(diag, token)
+        req.own = own
 
         //get input, 將內部sysInput提出
         if (!haskey(input, '__sysInputArgs__')) {
@@ -380,33 +446,36 @@ function WServWebdataServerExec(instWConverServer, opt = {}) {
             return pm //提前離開
         }
 
-        //userId
-        let userId = ''
-        if (true) {
+        //getUserIdByToken, 限時; 拋錯、reject或逾時皆為拒絕: 非Error之拒絕值成為回應之msg(外來值經own.mask遮罩, 不含應遮罩者原樣), 使用端可藉此回自己之語系鍵; Error(含逾時)代表檢查本身失敗, 對遠端只回固定訊息
+        let rUserId = null
+        try {
+            rUserId = await callCheck('getUserIdByToken', getUserIdByToken, checkTimeoutMs, [token])
+        }
+        catch (err) {
+            pm.resolve({ state: 'error', msg: isErr(err) ? 'permission denied' : own.mask(err) })
+            emitErr(own.err(err))
+            return pm //提前離開
+        }
 
-            //getUserIdByToken, 拋錯或reject時視同拒絕, 拒絕值成為回應之msg(與各函數經pm2resolve之拒絕值同規則, 外來值經diag.mask遮罩, 不含應遮罩者原樣), 使用端可藉此回自己之語系鍵
-            //不可改用pm2resolve: 其將同步throw null視為成功, 會以空字串userId繼續執行(fail-open)
-            try {
-                userId = await getUserIdByToken(token) //以await取值, 使原生Promise與其他thenable一致處理
-            }
-            catch (err) {
-                pm.resolve({ state: 'error', msg: diag.mask(err) }) //先回應再發事件
-                evEmit(instWConverServer, 'error', [diag.err(err)]) //監聽者拋錯時由evEmit隔離, 不中斷流程
-                return pm //提前離開
-            }
+        //check, 結果為undefined、null以外之非字串者拒絕該次呼叫(不帶值), 不可當成無身分而繼續執行
+        let ru = parseUserId(rUserId)
+        if (!ru.ok) {
+            pm.resolve({ state: 'error', msg: 'permission denied' })
+            emitErr({ msg: 'invalid userId: must be a string', func })
+            return pm //提前離開
+        }
+        let userId = ru.userId
 
-            //check
-            if (!isestr(userId)) {
-                userId = ''
-            }
-
+        //hold, 得非空身分後token才列入共用之遮罩清單(見execFun)
+        if (userId !== '') {
+            req.release = book.hold(token)
         }
 
         //check, 系統函數須有身分(userId為非空字串), 除非列於sysFuncsPublic; 先於任何系統函數之處理, 回固定拒絕鍵(不回顯token)並發error事件(系統函數無使用端授權函數可記錄, error事件為唯一觀察點)
         //表操作與kpFunExt之空userId語意不變(交authorizeExec或函數自行把關)
         if (sysFuncs.includes(func) && !sysFuncsPublic.includes(func) && userId === '') {
-            pm.resolve({ state: 'error', msg: 'permission denied' }) //先回應再發事件
-            evEmit(instWConverServer, 'error', [{ msg: 'permission denied', func }])
+            pm.resolve({ state: 'error', msg: 'permission denied' })
+            emitErr({ msg: 'permission denied', func })
             return pm //提前離開
         }
 
@@ -429,22 +498,47 @@ function WServWebdataServerExec(instWConverServer, opt = {}) {
             return pm //提前離開
         }
 
-        //check, 只認funcs之自有屬性, 不可用haskey(其以in判斷), 否則constructor、toString等繼承自Object.prototype之名稱亦可被前端呼叫
+        //check, 只認funcs之自有屬性, 不可用haskey(其以in判斷), 否則constructor、toString等繼承自Object.prototype之名稱亦可被前端呼叫; 固定訊息不回顯所送之名稱, 不發事件(遠端可任意觸發)
         if (!Object.prototype.hasOwnProperty.call(funcs, func)) {
-            pm.resolve({ state: 'error', msg: `invalid func[${func}]` })
+            pm.resolve({ state: 'error', msg: 'can not find function' })
             return pm //提前離開
         }
 
         //fun
         let fun = funcs[func]
 
-        //call fun
+        //call fun, 此處之catch只攔參數展開等呼叫層之拋錯, 函數本身之拋錯與reject由pm2resolve轉為結果
+        let r = null
         try {
-            let r = await pm2resolve(fun)(userId, ...input) //第1參數現在改為userId, 後端函數接收各自處理userId
-            pm.resolve(maskResult(r)) //回給遠端之error訊息為後端函數之拒絕值(外來值), 再過一層遮罩
+            r = await pm2resolve(fun)(userId, ...input) //第1參數現在改為userId, 後端函數接收各自處理userId
         }
         catch (err) {
-            pm.resolve({ state: 'error', msg: diag.mask(`call func[${func}] has an error: ${getErrorMessage(err)}`) })
+            pm.resolve({ state: 'error', msg: 'can not execute function' })
+            emitErr({ msg: 'can not execute function', func, err: own.err(err) })
+            return pm //提前離開
+        }
+
+        //check, authorizeExec、operOrm所拋之Error: 對遠端回該階段之固定訊息, 原錯誤只進事件
+        if (r.state === 'error' && isStageError(r.msg)) {
+            let { stage, err } = r.msg
+            pm.resolve({ state: 'error', msg: kpStageMsg[stage] })
+            emitErr({ msg: `${stage} error`, func, err: own.err(err) })
+            return pm //提前離開
+        }
+
+        //check, 表操作與系統函數之結果為未標記階段之Error者, 只可能是呼叫層之失敗(參數個數過多時, 展開後之呼叫於pm2resolve內拋錯而成為結果, 不進上方之catch), 處置同上方之catch
+        if (r.state === 'error' && isErr(r.msg) && !namesExt.has(func)) {
+            pm.resolve({ state: 'error', msg: 'can not execute function' })
+            emitErr({ msg: 'can not execute function', func, err: own.err(r.msg) })
+            return pm //提前離開
+        }
+
+        //resolve, 回給遠端之error訊息為後端函數之拒絕值(外來值), 再過一層遮罩
+        pm.resolve(maskResult(r, own))
+
+        //check, kpFunExt之函數為遠端要求執行之程式, 其Error為結果內容而照舊回給遠端, 另發事件; 非Error之拒絕值為函數刻意回給前端者, 不發事件
+        if (r.state === 'error' && isErr(r.msg)) {
+            emitErr({ msg: 'kpFunExt error', func, err: own.err(r.msg) })
         }
 
         return pm //共用Promise

@@ -4,6 +4,7 @@ import evem from 'wsemi/src/evem.mjs'
 import genPm from 'wsemi/src/genPm.mjs'
 import WServWebdataServer from '../src/WServWebdataServer.mjs'
 import checkFind, { MAX_IN, MAX_KEYS, MAX_KEY_LEN, MAX_STR } from '../src/checkFind.mjs'
+import { drain } from './tools/tracer.mjs'
 
 
 //資料通道對select、delAll之find做形狀與運算子白名單(帳本R15), 規格句S1~S8見CLAUDE_rulebook.md; 每條it註解標明對應之規格句
@@ -577,15 +578,23 @@ describe('unit-checkFind', function() {
             }
         })
 
-        //S5 [重現]: 授權函數無從就地改動將交給operOrm之input(ESM嚴格模式下賦值拋TypeError, 其值原樣成為拒絕值並不呼叫operOrm)
+        //S5 [重現]: 授權函數無從就地改動將交給operOrm之input(ESM嚴格模式下賦值拋TypeError, 屬授權函數拋Error: 對遠端回permission denied, 原錯誤只進error事件, 不呼叫operOrm)
         it('授權函數就地修改input時拋TypeError, 不呼叫operOrm', async function() {
             let { inst, cnt } = mk(['select'], ({ input }) => {
                 input.name = 'hacked'
                 return true
             })
+            let errs = []
+            inst.on('error', (err) => {
+                errs.push(err)
+            })
             let r = await exec(inst, 'tabA.select', [{ name: 'alpha' }])
-            assert.strict.equal(r.state, 'error')
-            assert.ok(r.msg instanceof TypeError)
+            await drain()
+            assert.strict.deepEqual(r, { state: 'error', msg: 'permission denied' })
+            assert.strict.equal(errs.length, 1)
+            assert.strict.equal(errs[0].msg, 'authorizeExec error')
+            assert.strict.equal(errs[0].func, 'tabA.select')
+            assert.ok(errs[0].err instanceof TypeError)
             assert.strict.equal(cnt.orm.length, 0)
         })
 
