@@ -29,7 +29,7 @@
 <nav >
     
     
-    <h2><a href="index.html">Home</a></h2><h3>Classes</h3><ul><li><a href="WServWebdataClient.html">WServWebdataClient</a></li><li><a href="WServWebdataServer.html">WServWebdataServer</a></li></ul><h3>Global</h3><ul><li><a href="global.html#bindFuncByPath">bindFuncByPath</a></li><li><a href="global.html#callCheck">callCheck</a></li><li><a href="global.html#checkFind">checkFind</a></li><li><a href="global.html#checkOpt">checkOpt</a></li><li><a href="global.html#findFuncPathConflict">findFuncPathConflict</a></li><li><a href="global.html#genPollingGate">genPollingGate</a></li><li><a href="global.html#genTagDef">genTagDef</a></li><li><a href="global.html#getFuncByPath">getFuncByPath</a></li><li><a href="global.html#getFuncPath">getFuncPath</a></li><li><a href="global.html#isBindableFuncPath">isBindableFuncPath</a></li><li><a href="global.html#parseOpt">parseOpt</a></li><li><a href="global.html#parseToken">parseToken</a></li><li><a href="global.html#parseUserId">parseUserId</a></li><li><a href="global.html#readList">readList</a></li><li><a href="global.html#readRequired">readRequired</a></li><li><a href="global.html#removeListeners">removeListeners</a></li></ul>
+    <h2><a href="index.html">Home</a></h2><h3>Classes</h3><ul><li><a href="WServWebdataClient.html">WServWebdataClient</a></li><li><a href="WServWebdataServer.html">WServWebdataServer</a><ul class='methods'><li data-type='method'><a href="WServWebdataServer.html#.addTables">addTables</a></li></ul></li></ul><h3>Global</h3><ul><li><a href="global.html#addFuncByPath">addFuncByPath</a></li><li><a href="global.html#bindFuncByPath">bindFuncByPath</a></li><li><a href="global.html#callCheck">callCheck</a></li><li><a href="global.html#checkFind">checkFind</a></li><li><a href="global.html#checkFuncNames">checkFuncNames</a></li><li><a href="global.html#checkOpt">checkOpt</a></li><li><a href="global.html#checkTablesSync">checkTablesSync</a></li><li><a href="global.html#findFuncPathConflict">findFuncPathConflict</a></li><li><a href="global.html#genPollingGate">genPollingGate</a></li><li><a href="global.html#genTagDef">genTagDef</a></li><li><a href="global.html#getFuncByPath">getFuncByPath</a></li><li><a href="global.html#getFuncPath">getFuncPath</a></li><li><a href="global.html#isBindableFuncPath">isBindableFuncPath</a></li><li><a href="global.html#parseOpt">parseOpt</a></li><li><a href="global.html#parseToken">parseToken</a></li><li><a href="global.html#parseUserId">parseUserId</a></li><li><a href="global.html#readList">readList</a></li><li><a href="global.html#readNames">readNames</a></li><li><a href="global.html#readRequired">readRequired</a></li><li><a href="global.html#removeListeners">removeListeners</a></li></ul>
     
 </nav>
 
@@ -76,16 +76,17 @@
     <dt class="tag-description">Description:</dt>
     <dd class="tag-description"><ul class="dummy"><li><p>瀏覽器端之資料控制與同步器</p>
 <p>設定錯誤(instWConverClient未給、非事件物件(emit、on非函數，或無removeListener與off)或無execute函數，opt給了而非一般物件，getServerMethods、recvData非函數，或getToken有給但非函數)於建構任何元件之前拋錯；其餘回調函數、onTrace、logDetail與funLog給了而型別不對或讀取拋錯者視為未給而取預設，不拋錯，opt.debug為true時提示；執行環境須內建AbortController(停止時中止在途請求所需)，缺者於設定檢查之後、建構任何元件之前拋'AbortController is not available'。連線後先取得可呼叫函數清單並綁定，綁定完成前收到之同步廣播一律略過，綁定後即以當下全部資料表時間戳同步，不會遺漏。某表取資料失敗(例如表操作select被拒絕、傳輸失敗，或前端缺該表之表操作)時不呼叫recvData、不推進該表時間戳，前端既有資料維持不變，並發出error事件(內容為{msg,err,tableName,timeTag}，err為原拒絕值)，之後再收到同一時間戳(例如任一同步表變更之推播)時重抓。取資料失敗中，前端缺該表之表操作者err為'can not find table operations'，表名見tableName。各回調函數拋錯或(回傳Promise者)拒絕時改發出error事件，不中斷同步，本套件不等待其Promise完成。建構途中(擴充通訊物件或註冊監聽時)拋錯者，先停止輪詢並移除已掛之監聽再拋出原錯誤。</p>
+<p>重取：伺服端於執行中加入資料表(見WServWebdataServer之addTables，以mode為'syncFuncs'之廣播告知)，或廣播可能遺失(w-serv-broadcast前端之missed事件，例如伺服端重新啟動、離線過久、輪詢之回覆於途中遺失)時，自動重新取得函數清單與全部資料表時間戳並同步，毋須重新載入，亦不待其後之寫入。新增之函數補綁於getServerMethods所給之同一物件，補綁後發出addServerMethods事件(內容為{ names }，names為新增之函數名陣列；沒有新增者不發出，首次綁定者亦不發出)，getServerMethods仍恰呼叫一次，故使用端須保留該物件本身，以展開等方式複製者不會得到新函數。補綁只及尚無成員之位置：既有成員(含使用端已替換或刪除者)皆不動；新函數名與既有成員衝突者略過並發出error事件(內容為{ msg: 'can not bind server method', err, name }，name為函數名，同一函數名只通知一次)；伺服端已無之函數不移除，呼叫時由伺服端拒絕。一次只有一個重取在途，期間再收到告知者(不論幾次)於結束後恰再做一次；期間已認得之表照常同步，尚不認得之表由重取取得而不發出error事件。函數清單、時間戳或同步表資料未得到伺服端之回覆者(例如傳輸失敗、取得token失敗或逾時)發出error事件，並於下一次輪詢成功、再次連線(w-serv-broadcast前端之open事件)、missed事件或收到廣播時再做：重新取得函數清單與時間戳，未取得之表隨之重新取資料；首次取得亦同(成功時才首次呼叫getServerMethods)。伺服端已回覆而拒絕者(例如permission denied)發出error事件，不因此再做。重取不重抓未失敗之表：就同一時間戳取資料仍在途，或伺服端已回覆而拒絕者，該次略過(亦不列於該次getRefreshState等回調函數所得之時間戳)；惟missed事件或加入資料表發生時已送出者，可能出自原伺服端或原權限，於其後之重取交付時仍未取得者一律重新取資料(其間已取得者不再取)，其後才送出者(例如取時間戳期間由廣播所起)照常略過。連續未完成者逐輪拉長間隔：第一次失敗後於下一次輪詢成功即再做，同一批未完成者連續重取n輪仍未完成者，隔min(2^(n-1), 32)次成功之輪詢才再做(依序為1、2、4、8、16、32次，其後皆為32次；輪詢約每2秒一次)，間隔大於1次時不因收到廣播而提前；全部完成、出現新的未完成項目、再次連線、missed事件或加入資料表時重新計算。不在自動再取之列者有三：①使用端自行呼叫之函數。②使用端以未保留this之函數(例如箭頭函數)替換表操作select之表：其失敗不引起重取，待下一次收到時間戳之廣播(任一同步表變更)時才重新取資料，惟因其他原因重取時一併重新取資料。③[sys:getTableTags]被伺服端拒絕(無權取得時間戳)之前端之同步表資料：其未得到回覆者照常引起重取，即重新取得函數清單與時間戳而再得一則permission denied，但得不到時間戳而不會取得該表，該表待下一次收到時間戳之廣播時才重新取資料。重取之某一請求懸置(連線不斷亦無回覆)者，至該請求結束前不另做，待重取所得之更新隨之延後(已認得之表仍依廣播同步)，每次嘗試之上限為通訊物件之逾時(例如WConverhpClient之opt.timeout，預設5分鐘)，其後另依通訊物件之重試次數。</p>
 <p>函數之判定：函數類之設定(instWConverClient之emit、on、execute、removeListener與off，opt.getToken、getServerMethods、recvData、各回調函數與onTrace)須為可讀且非async generator函數之函數(以typeof判定為函數，含函數之Proxy與帶偽標籤之函數)。讀取即拋錯者(例如已撤銷之Proxy)與async generator函數(async function*，呼叫它只回傳產生器物件而不執行函數本體)視同非函數：getToken、getServerMethods、recvData拋該鍵之設定錯誤，其餘回調函數與onTrace視為未給，removeListener、off須至少一者可用。$fapi等請求之末參數為可用之函數者作為進度回調(不送出)，async generator函數同其他值作為一般資料參數送出，不可讀者reject 'invalid args[<i>]: must be a readable value'且不送出。同步表之select(取自getServerMethods所提供之物件)被使用端替換為不可用之函數者，該表以'can not find table operation select'失敗。</p>
 <p>身分驗證責任：本套件不驗證token，只依opt.getToken於每個請求(含輪詢)帶使用方提供之token；驗證一律由伺服端使用方注入之函數負責(getUserIdByToken反查執行身分，即驗證身分，須完整驗證，不可只解碼或只查id)，前端不可視為已驗證。</p>
 <p>回傳之事件物件即傳入之通訊物件，其上之error事件另含w-serv-broadcast之輪詢失敗({msg:'[sys:polling] error',err}，例如伺服端已停止廣播或通訊服務，或輪詢被伺服端以'[sys:polling] permission denied'拒絕)與通訊物件自身之錯誤(例如WConverhpClient每次嘗試失敗之訊息)。</p>
-<p>停止時呼叫clearBroadcast與clearSync(兩者皆須呼叫，皆可重複呼叫)。任一者被呼叫後，本套件即移除其掛於通訊物件之監聽，不再呼叫getServerMethods、recvData與getRefreshState等回調函數，不再發出本套件之error事件，亦不再送出本套件之請求(取得函數清單、時間戳與同步表資料，含停止時尚在等待getToken者)；停止時已交給通訊物件之本套件請求一併中止(經通訊物件execute之opt.signal)，通訊物件不再為其重試、不再發出其各次嘗試失敗之error，亦不再為其呼叫通訊物件之getToken；中止前已發出之error不收回，伺服端已開始之處理照常完成而其結果忽略。通訊物件之execute不支援opt.signal者(例如w-conver-hapi 2.1.8之前之WConverhpClient)無法中止，停止前已交給它之請求於其重試期間仍會發出各次嘗試失敗之error，於停止後才回到之結果一律忽略。停止前已被呼叫之回調函數於停止後才拋錯或拒絕者改以診斷輸出(console.error)，預設只輸出固定標籤與不含資料值之摘要(回調函數名稱、錯誤類別與代碼)，不輸出錯誤原文，見opt.logDetail與opt.funLog。w-serv-broadcast之事件(openOnce、broadcast與輪詢之error等)於clearBroadcast後、w-sync-webdata之事件於clearSync後才停止，故只呼叫其一時，另一下層依其自身之規則繼續(例如只呼叫clearBroadcast時，停止時在途之同步表資料請求被中止(通訊物件不支援opt.signal者為其於停止後失敗時)，由w-sync-webdata以其拒絕值為err發出帶表名之error，中止者之拒絕值為'stopped by clearBroadcast or clearSync'(執行環境不支援abort(reason)者為name為AbortError之錯誤)；於停止後才派發之取資料因無監聽者而由其結束並發出error)。兩者皆呼叫後可於同一通訊物件重建；只呼叫其一即重建時，未停止之下層仍屬舊實體而與新實體並存。中止只及於本套件自身之請求：同一通訊物件上w-serv-broadcast之輪詢依其自身之停止規則，使用端自行呼叫之函數(getServerMethods所提供者，其仍會呼叫getToken)不受停止影響，照常完成或依通訊物件之重試失敗。getServerMethods所提供之物件，本套件同步時亦由之取用表操作select；使用端替換其函數者，該表之同步請求不再視為本套件之請求。</p></li></ul></dd>
+<p>停止時呼叫clearBroadcast與clearSync(兩者皆須呼叫，皆可重複呼叫)。任一者被呼叫後，本套件即移除其掛於通訊物件之監聽，不再重取，不再呼叫getServerMethods、recvData與getRefreshState等回調函數，不再發出本套件之error與addServerMethods事件，亦不再送出本套件之請求(取得函數清單、時間戳與同步表資料，含停止時尚在等待getToken者與於getToken之內停止者，其等待隨即結束而不留計時器)；停止時已交給通訊物件之本套件請求一併中止(經通訊物件execute之opt.signal)，通訊物件不再為其重試、不再發出其各次嘗試失敗之error，亦不再為其呼叫通訊物件之getToken；中止前已發出之error不收回，伺服端已開始之處理照常完成而其結果忽略。通訊物件之execute不支援opt.signal者(例如w-conver-hapi 2.1.8之前之WConverhpClient)無法中止，停止前已交給它之請求於其重試期間仍會發出各次嘗試失敗之error，於停止後才回到之結果一律忽略。停止前已被呼叫之回調函數於停止後才拋錯或拒絕者改以診斷輸出(console.error)，預設只輸出固定標籤與不含資料值之摘要(回調函數名稱、錯誤類別與代碼)，不輸出錯誤原文，見opt.logDetail與opt.funLog。w-serv-broadcast之事件(openOnce、broadcast與輪詢之error等)於clearBroadcast後、w-sync-webdata之事件於clearSync後才停止，故只呼叫其一時，另一下層依其自身之規則繼續(例如只呼叫clearBroadcast時，停止時在途之同步表資料請求被中止(通訊物件不支援opt.signal者為其於停止後失敗時)，由w-sync-webdata以其拒絕值為err發出帶表名之error，中止者之拒絕值為'stopped by clearBroadcast or clearSync'(執行環境不支援abort(reason)者為name為AbortError之錯誤)；於停止後才派發之取資料因無監聽者而由其結束並發出error)。兩者皆呼叫後可於同一通訊物件重建；只呼叫其一即重建時，未停止之下層仍屬舊實體而與新實體並存。中止只及於本套件自身之請求：同一通訊物件上w-serv-broadcast之輪詢依其自身之停止規則，使用端自行呼叫之函數(getServerMethods所提供者，其仍會呼叫getToken)不受停止影響，照常完成或依通訊物件之重試失敗。getServerMethods所提供之物件，本套件同步時亦由之取用表操作select；使用端替換其函數而未保留this者，該表之同步請求不再視為本套件之請求(停止時不中止，未得到回覆時不自動再取，見〈重取〉)。</p></li></ul></dd>
     
 
     
     <dt class="tag-source">Source:</dt>
     <dd class="tag-source"><ul class="dummy"><li>
-        <a href="WServWebdataClient.mjs.html">WServWebdataClient.mjs</a>, <a href="WServWebdataClient.mjs.html#line195">line 195</a>
+        <a href="WServWebdataClient.mjs.html">WServWebdataClient.mjs</a>, <a href="WServWebdataClient.mjs.html#line200">line 200</a>
     </li></ul></dd>
     
 
@@ -298,7 +299,7 @@
                 </td>
             
 
-            <td class="description last"><p>輸入是否提示給錯之選項，預設false。恰為true時，getRefreshState、getRefreshTable、getBeforeUpdateTableTags、getAfterUpdateTableTags、onTrace、logDetail、funLog給了而型別不對或讀取拋錯、致取預設者各提示一則(同一鍵每行程只提示一次)，全文如'[w-serv-webdata WServWebdataClient] invalid opt.getRefreshState: must be a function, using default none'，不含傳入之值；有給有效之opt.funLog時只交給它(全文, { fn, reason, key })，否則以console.warn輸出。未宣告之鍵(例如拼錯鍵名)不提示</p></td>
+            <td class="description last"><p>輸入是否提示給錯之選項，預設false。恰為true時，tokenTimeoutMs、getRefreshState、getRefreshTable、getBeforeUpdateTableTags、getAfterUpdateTableTags、onTrace、logDetail、funLog給了而型別不對或讀取拋錯、致取預設者各提示一則(同一鍵每行程只提示一次)，全文如'[w-serv-webdata WServWebdataClient] invalid opt.getRefreshState: must be a function, using default none'，不含傳入之值；有給有效之opt.funLog時只交給它(全文, { fn, reason, key })，否則以console.warn輸出。未宣告之鍵(例如拼錯鍵名)不提示</p></td>
         </tr>
 
     
@@ -338,7 +339,47 @@
                 </td>
             
 
-            <td class="description last"><p>輸入取得使用者token的回調函數，可使用sync或async函數，有給但非函數時拋錯，預設()=&gt;''。本函數沒有時限：其Promise永不結束時，該前端不再輪詢、該次呼叫沒有回覆，且沒有任何通知，須由使用端自行加時限。token長度上限為16384字(由伺服端檢查，前端不檢查)，超過者每次請求皆被伺服端以'invalid token'拒絕(輪詢為'[sys:polling] invalid token')。其回傳值放於每個請求(含w-serv-broadcast之輪詢，由其opt.getToken於每輪輪詢前呼叫，故輪詢亦會呼叫本函數)之固定鍵__sysToken__，供伺服端opt.getUserIdByToken驗證身分(此即驗證身分之步驟，須完整驗證，見WServWebdataServer)；伺服端未將[sys:polling]列於sysFuncsPublic(嚴格設定，伺服端預設則三者皆公開)時，輪詢須帶可反查出非空userId之token，否則被拒絕(固定訊息'[sys:polling] permission denied')而不連線，error事件為{ msg: '[sys:polling] error', err }；使用本版元件(輪詢帶token)者，建議伺服端設為只公開['[sys:getFuncList]']。首輪輪詢即需token：w-serv-broadcast 1.1.84起前端建構後立即輪詢一次(於建構子回傳後之計時器階段發出，不等滿一個輪詢週期；其後約每2秒一次)，首輪即呼叫本函數，故token須於建構時即可取得(例如登入後才建構，或使用w-serv-hapi之useWaitToken為true)，或本函數回傳於token備妥時才resolve之Promise(首輪即等候其結果，期間不另發輪詢；永不resolve者不發出輪詢而不會連線)，否則首輪帶空字串：伺服端驗證輪詢身分而拒絕空身分者(sysFuncsPublic不含[sys:polling]，或getUserIdByToken對空字串reject)拒絕該輪並發出一則{ msg: '[sys:polling] error', err }，下一輪起帶token而放行；伺服端公開輪詢且getUserIdByToken對空字串得空字串(匿名)而對有效token得非空userId者，首輪以匿名放行，下一輪帶token即放行並改綁為該身分，其間之廣播照常取得；getUserIdByToken對任何token皆回空字串者身分恆為匿名。token隨請求明文送出，傳輸安全由使用端與通訊層負責</p></td>
+            <td class="description last"><p>輸入取得使用者token的回調函數，可使用sync或async函數，有給但非函數時拋錯，預設()=&gt;''。回傳Promise者每次等候有時限(opt.tokenTimeoutMs，預設10秒)：逾時者該輪輪詢不送出而發出error事件{ msg: '[sys:polling] error', err }，該次函數呼叫不送出而被拒絕，err與拒絕值皆為訊息'getToken timeout'之Error，其後才得到之token不使用；下一輪輪詢與其後之呼叫重新呼叫本函數。token長度上限為16384字(由伺服端檢查，前端不檢查)，超過者每次請求皆被伺服端以'invalid token'拒絕(輪詢為'[sys:polling] invalid token')。其回傳值放於每個請求(含w-serv-broadcast之輪詢，由其opt.getToken於每輪輪詢前呼叫，故輪詢亦會呼叫本函數)之固定鍵__sysToken__，供伺服端opt.getUserIdByToken驗證身分(此即驗證身分之步驟，須完整驗證，見WServWebdataServer)；伺服端未將[sys:polling]列於sysFuncsPublic(嚴格設定，伺服端預設則三者皆公開)時，輪詢須帶可反查出非空userId之token，否則被拒絕(固定訊息'[sys:polling] permission denied')而不連線，error事件為{ msg: '[sys:polling] error', err }；使用本版元件(輪詢帶token)者，建議伺服端設為只公開['[sys:getFuncList]']。首輪輪詢即需token：w-serv-broadcast 1.1.84起前端建構後立即輪詢一次(於建構子回傳後之計時器階段發出，不等滿一個輪詢週期；其後約每2秒一次)，首輪即呼叫本函數，故token須於建構時即可取得(例如登入後才建構，或使用w-serv-hapi之useWaitToken為true)，或本函數回傳於token備妥時才resolve之Promise(首輪即等候其結果，期間不另發輪詢；等候逾opt.tokenTimeoutMs者該輪失敗而發出一則error，下一輪重新呼叫本函數)，否則首輪帶空字串：伺服端驗證輪詢身分而拒絕空身分者(sysFuncsPublic不含[sys:polling]，或getUserIdByToken對空字串reject)拒絕該輪並發出一則{ msg: '[sys:polling] error', err }，下一輪起帶token而放行；伺服端公開輪詢且getUserIdByToken對空字串得空字串(匿名)而對有效token得非空userId者，首輪以匿名放行，下一輪帶token即放行並改綁為該身分，其間之廣播照常取得；getUserIdByToken對任何token皆回空字串者身分恆為匿名。token隨請求明文送出，傳輸安全由使用端與通訊層負責</p></td>
+        </tr>
+
+    
+
+        <tr>
+            
+                <td class="name"><code>tokenTimeoutMs</code></td>
+            
+
+            <td class="type">
+            
+                
+<span class="param-type">Integer</span>
+
+
+
+            
+            </td>
+
+            
+                <td class="attributes">
+                
+                    &lt;optional><br>
+                
+
+                
+
+                
+                </td>
+            
+
+            
+                <td class="default">
+                
+                    <code>10000</code>
+                
+                </td>
+            
+
+            <td class="description last"><p>輸入每次等候getToken所回傳Promise之時限正整數，單位為毫秒ms，須在1至2147483647之內，數字字串亦可，無效值取預設，opt.debug為true時提示。適用於本套件之各請求(取得函數清單、時間戳與同步表資料)與使用端呼叫之函數，同值轉交w-serv-broadcast前端供輪詢使用；逾時之處置見opt.getToken。只限取得token，不限函數執行之時間；同步執行中之函數無法中斷，預設10000</p></td>
         </tr>
 
     
@@ -374,7 +415,7 @@
                 </td>
             
 
-            <td class="description last"><p>輸入提供操作物件的回調函數，前後端通訊先取得可呼叫函數清單，映射完之後，後端函數都將依函數名之路徑放入物件當中(例如'tabA.select'放入為obj.tabA.select)，並通過回調函數提供該物件，必填，非函數時拋錯</p></td>
+            <td class="description last"><p>輸入提供操作物件的回調函數，前後端通訊先取得可呼叫函數清單，映射完之後，後端函數都將依函數名之路徑放入物件當中(例如'tabA.select'放入為obj.tabA.select)，並通過回調函數提供該物件，恰呼叫一次，其後新增之函數補綁於同一物件(見上方〈重取〉)，必填，非函數時拋錯</p></td>
         </tr>
 
     
@@ -690,7 +731,7 @@
                 </td>
             
 
-            <td class="description last"><p>輸入觀察回調函數，格式為(e)=&gt;{}，預設null(未給、非函數或讀取拋錯時忽略，行為、時序與效能同未提供；給了而無效者於opt.debug為true時提示)，供測試與診斷以事件(而非等待毫秒)同步。本套件自身無計時器，本選項原樣轉交所包之w-serv-broadcast前端之opt.onTrace(1.1.14起)，事件不增不減、欄位與時機以其JSDoc為準；回調同步呼叫、不帶接收者，e為凍結之事件物件{ type, ... }(欄位皆為原始值)，其拋錯與回傳之rejection皆忽略，不影響輪詢與同步。type有：start(輪詢計時器建立，ms為輪詢間隔)、tick(計時器每次觸發，n為已開始之輪數，skipped為前一輪在途而略過)、request(發出第n輪輪詢，token為輸入是否帶token)、result(第n輪結果，ok、reason為'ok'、'invalid'或'error'，早於對應事件之派發)、emit(w-serv-broadcast之事件已排定於1ms後派發，name為事件名，如openOnce、open、broadcast、error)、deliver(事件已派發而監聽器皆已呼叫完，name為事件名，ok為監聽器是否皆未拋錯)、report(改以error事件或console.error通報，src為'listener'或'error'，via為'event'或'console')、stop(clearBroadcast首次呼叫完成，inflight為停止時是否有在途之輪詢)。停止後除停止當下已在進行之那次派發之deliver與report外不再通知。w-sync-webdata之opt.onTrace不轉交</p></td>
+            <td class="description last"><p>輸入觀察回調函數，格式為(e)=&gt;{}，預設null(未給、非函數或讀取拋錯時忽略；給了而無效者於opt.debug為true時提示)，供測試與診斷以事件(而非等待毫秒)同步。本套件自身只有取得token之時限計時器(不另發觀察事件)，本回調收到者為所包之w-serv-broadcast前端(1.1.14起)之opt.onTrace事件，不增不減、欄位與時機以其JSDoc為準；本套件自身亦以其中之result事件得知輪詢成功(見上方〈重取〉)，先呼叫本回調再判斷；回調同步呼叫、不帶接收者，e為凍結之事件物件{ type, ... }(欄位皆為原始值)，其拋錯與回傳之rejection皆忽略，不影響輪詢與同步。type有：start(輪詢計時器建立，ms為輪詢間隔)、tick(計時器每次觸發，n為已開始之輪數，skipped為前一輪在途而略過)、request(發出第n輪輪詢，token為輸入是否帶token)、result(第n輪結果，ok、reason為'ok'、'invalid'或'error'，早於對應事件之派發)、emit(w-serv-broadcast之事件已排定於1ms後派發，name為事件名，如openOnce、open、broadcast、error)、deliver(事件已派發而監聽器皆已呼叫完，name為事件名，ok為監聽器是否皆未拋錯)、report(改以error事件或console.error通報，src為'listener'或'error'，via為'event'或'console')、stop(clearBroadcast首次呼叫完成，inflight為停止時是否有在途之輪詢)。停止後除停止當下已在進行之那次派發之deliver與report外不再通知。w-sync-webdata之opt.onTrace不轉交</p></td>
         </tr>
 
     
@@ -723,7 +764,7 @@
 
         
 <div class="param-desc">
-    <p>回傳事件物件，可監聽error事件，可使用函數clearBroadcast(停止輪詢)、clearSync(釋放資料同步)停止(見上方說明)</p>
+    <p>回傳事件物件，可監聽error事件與addServerMethods事件(見上方〈重取〉)，可使用函數clearBroadcast(停止輪詢)、clearSync(釋放資料同步)停止(見上方說明)</p>
 </div>
 
 
@@ -782,7 +823,7 @@
 <br class="clear">
 
 <footer>
-    Documentation generated by <a href="https://github.com/jsdoc3/jsdoc">JSDoc 4.0.5</a> on Fri Dec 25 2026 05:57:28 GMT+0800 (台北標準時間) using the <a href="https://github.com/clenemt/docdash">docdash</a> theme.
+    Documentation generated by <a href="https://github.com/jsdoc3/jsdoc">JSDoc 4.0.5</a> on Fri Dec 25 2026 22:42:50 GMT+0800 (台北標準時間) using the <a href="https://github.com/clenemt/docdash">docdash</a> theme.
 </footer>
 
 <script>prettyPrint();</script>
