@@ -1,5 +1,6 @@
 import each from 'lodash-es/each.js'
 import isarr from 'wsemi/src/isarr.mjs'
+import isestr from 'wsemi/src/isestr.mjs'
 
 
 //本檔為嚴格之鍵(給了而無效即拒絕)之共用讀法, rd皆為wsemi之getOptReader所建之讀取器; 訊息只含鍵名、索引與程式常數, 不含傳入之值
@@ -60,4 +61,22 @@ function readList(rd, key, { name = key, required = false, desc, checkItem, desc
 }
 
 
-export { readRequired, readList }
+/**
+ * 讀取名稱陣列之鍵(表名清單與方法清單, 建構時與執行中加入資料表時共用): 同readList, 各元素須為非空字串
+ *
+ * @param {Function} rd 輸入選項讀取器
+ * @param {String} key 輸入鍵名
+ * @param {Object} [cfg={}] 輸入設定物件, name、required與desc同readList, desc預設'an array of non-empty strings'
+ * @returns {Array|null} 回傳陣列之複本, 未給時為null
+ */
+function readNames(rd, key, cfg = {}) {
+    return readList(rd, key, {
+        desc: 'an array of non-empty strings',
+        ...cfg,
+        checkItem: isestr,
+        descItem: 'a non-empty string',
+    })
+}
+
+
+export { readRequired, readList, readNames }

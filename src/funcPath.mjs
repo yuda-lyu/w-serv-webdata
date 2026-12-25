@@ -72,6 +72,42 @@ function bindFuncByPath(root, name, fn) {
 
 
 /**
+ * 依函數名之路徑將fn補綁到已交給使用端之root: 只綁到尚無成員之位置, 不覆蓋任何既有成員(先前綁定者、使用端自行加入或替換者), 不改寫root上之其他內容
+ *
+ * @param {Object} root 輸入綁定之根物件
+ * @param {String} name 輸入函數名字串
+ * @param {*} fn 輸入要綁定之值
+ * @returns {String} 回傳結果字串, 'bound'為已綁定, 'invalid'為函數名無法綁定(同bindFuncByPath之略過), 'conflict'為與既有成員衝突(該位置已有成員、途中之成員不是物件, 或使用端使其不可讀寫)
+ */
+function addFuncByPath(root, name, fn) {
+    if (!isBindableFuncPath(name)) {
+        return 'invalid'
+    }
+    let ps = getFuncPath(name)
+    try {
+
+        //check, 先走完既有之部分再綁定, 衝突時不留下途中新建之物件
+        let node = root
+        for (let i = 0; i < ps.length; i++) {
+            if (!hasOwn(node, ps[i])) {
+                break
+            }
+            node = node[ps[i]]
+            if (i === ps.length - 1 || node === null || typeof node !== 'object') {
+                return 'conflict'
+            }
+        }
+
+        bindFuncByPath(root, name, fn)
+        return getFuncByPath(root, name) === fn ? 'bound' : 'conflict'
+    }
+    catch (err) {
+        return 'conflict' //使用端凍結該物件, 或以讀取即拋錯之存取器取代途中之成員
+    }
+}
+
+
+/**
  * 依函數名之路徑自root取值, 只沿自有屬性前進, 不讀取繼承之屬性
  *
  * @param {Object} root 輸入綁定之根物件
@@ -146,6 +182,7 @@ export {
     getFuncPath,
     isBindableFuncPath,
     bindFuncByPath,
+    addFuncByPath,
     getFuncByPath,
     findFuncPathConflict
 }

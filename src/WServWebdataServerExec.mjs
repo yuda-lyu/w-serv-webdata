@@ -17,7 +17,7 @@ import evEmit from 'wsemi/src/evEmit.mjs'
 import getOptReader from 'wsemi/src/getOptReader.mjs'
 import { getFuncPath, isBindableFuncPath, findFuncPathConflict } from './funcPath.mjs'
 import checkFind from './checkFind.mjs'
-import { readRequired, readList } from './readOpt.mjs'
+import { readRequired, readList, readNames } from './readOpt.mjs'
 import callCheck from './callCheck.mjs'
 import parseToken from './parseToken.mjs'
 import parseUserId from './parseUserId.mjs'
@@ -34,7 +34,7 @@ let ownMsg = (s) => {
 
 
 //OPT_KEYS, 直接建構WServWebdataServerExec時之選項, 建構時依序各讀取一次; 其中tableNames、methods對應對外參數名tableNamesExec、methodsExec
-const OPT_KEYS = ['getUserIdByToken', 'useDbOrm', 'operOrm', 'tableNames', 'methods', 'authorizeExec', 'kpFunExt', 'sysFuncsPublic', 'checkTimeoutMs', 'kpFunSys', 'isSysPollingActive', 'diag', 'book']
+const OPT_KEYS = ['getUserIdByToken', 'useDbOrm', 'operOrm', 'tableNames', 'methods', 'authorizeExec', 'kpFunExt', 'sysFuncsPublic', 'checkTimeoutMs', 'kpFunSys', 'isSysPollingActive', 'diag', 'book', 'recvPlanTables']
 
 
 //methodsFind, 第1參數為find(查詢條件)之表操作方法, 其input來自不可信之前端, 須先經checkFind白名單檢核
@@ -163,94 +163,22 @@ let readFuncs = (kp) => {
 
 
 /**
- * 解析與檢查資料通道之設定, 無副作用(不呼叫使用端函數、不修改輸入), 設定錯誤時拋錯; 訊息一律用WServWebdataServer對外之參數名
+ * 檢查全部函數名(表操作與kpFunExt), 不合者拋錯, 無副作用; 建構時與執行中加入資料表時共用, 後者給予「既有加新增」之全部表名
  *
- * @param {Function} rd 輸入選項讀取器(wsemi之getOptReader), 鍵同WServWebdataServer之opt
- * @param {Object} [kpKey={}] 輸入鍵名對照, 供直接建構WServWebdataServerExec時用
- * @param {String} [kpKey.tableNames='tableNamesExec'] 輸入表名清單之鍵名
- * @param {String} [kpKey.methods='methodsExec'] 輸入方法清單之鍵名
- * @returns {Object} 回傳正規化後之設定, 另含表操作之函數名陣列pathNames
+ * @param {Array} tableNames 輸入全部表名陣列
+ * @param {Array} methods 輸入方法名陣列
+ * @param {Object} kpFunExt 輸入擴充函數之快照(見readFuncs)
  */
-function parseOpt(rd, { tableNames: keyTableNames = 'tableNamesExec', methods: keyMethods = 'methodsExec' } = {}) {
-
-    //getUserIdByToken, 由外部提供呼叫函數, 提供token回傳使用userID; 有給卻非函數時拋錯, 否則全部呼叫會靜默變成匿名
-    let getUserIdByToken = rd.strict('getUserIdByToken', async () => {
-        return ''
-    }, isCallbackFun, 'a function')
-
-    //useDbOrm, 非布林者視為未指定而關閉資料通道(另給了資料通道之設定者由WServWebdataServer拒絕)
-    let useDbOrm = rd('useDbOrm', false, isbol, 'a boolean', 'false')
-
-    //operOrm, ORM的泛用接口procCommon
-    let operOrm = null
-    if (useDbOrm) {
-        operOrm = readRequired(rd, 'operOrm', isCallbackFun, 'a function when opt.useDbOrm is true')
-    }
-
-    //tableNames, 指定能被呼叫的表名, 各表名需隸屬於ORM, 才能被ORM的泛用接口procCommon處理
-    let tableNames = []
-    if (useDbOrm) {
-        tableNames = readList(rd, keyTableNames, {
-            name: 'tableNamesExec',
-            required: true,
-            desc: 'an array of non-empty strings when opt.useDbOrm is true',
-            checkItem: isestr,
-            descItem: 'a non-empty string',
-        })
-    }
-
-    //methods, 有給但非陣列(含讀取拋錯)時拋錯, 不可靜默改用預設而開放寫入方法
-    let methods = []
-    if (useDbOrm) {
-        methods = readList(rd, keyMethods, {
-            name: 'methodsExec',
-            desc: 'an array of non-empty strings',
-            checkItem: isestr,
-            descItem: 'a non-empty string',
-        })
-        if (methods === null) {
-            // methods = ['select', 'insert', 'save', 'del', 'dellAll']
-            methods = ['select', 'insert', 'save', 'del']
-        }
-    }
-
-    //authorizeExec, 表操作之授權函數, 資料通道是資料表直接開放給前端之處, 表操作之授權在此, operOrm可能亦被伺服端程式呼叫而分不出呼叫來源故不負責授權
-    let authorizeExec = null
-    if (useDbOrm) {
-        authorizeExec = readRequired(rd, 'authorizeExec', isCallbackFun, 'a function when opt.useDbOrm is true')
-    }
-
-    //kpFunExt, 使用端提供之擴充函數; 有給須為一般物件且各值須為函數, 否則拋錯(類別實例等其原型上之函數不會被走訪, 接受即靜默遺失; isPlainObj收模組命名空間物件, 故併用isobj拒絕); 其後一律用快照
-    let kpFunExt = readFuncs(rd.strict('kpFunExt', {}, (v) => {
-        return isobj(v) && isPlainObj(v)
-    }, 'a plain object'))
-
-    //checkTimeoutMs, 檢查函數(getUserIdByToken、authorizeExec)每次呼叫之時限, 無效取預設
-    let checkTimeoutMs = rd.int('checkTimeoutMs', 10000, { use: 'timer', min: 1 }, 'an integer from 1 to 2147483647')
-
-    //sysFuncsPublic, 無須身分(getUserIdByToken得空字串)即可呼叫之系統函數, 未列者須getUserIdByToken得非空字串; 有給須為陣列且元素須為系統函數名, 否則拋錯(不可靜默忽略而使部署方以為已公開或已收緊)
-    //預設三者皆公開(相容既有行為: 已發布之前端元件輪詢不帶token, 預設收緊會使其同步失效; 跨套件原則: 框架預設多為放行, 使用方須自行設定), 建議使用端於前端改用帶token之元件後設為只公開['[sys:getFuncList]']
-    let sysFuncsPublic = readList(rd, 'sysFuncsPublic', {
-        desc: `an array of ${sysFuncsDesc}`,
-        checkItem: (v) => {
-            return sysFuncs.includes(v)
-        },
-        descItem: `one of ${sysFuncsDesc}`,
-    })
-    if (sysFuncsPublic === null) {
-        sysFuncsPublic = ['[sys:getFuncList]', '[sys:polling]', '[sys:getTableTags]']
-    }
+function checkFuncNames(tableNames, methods, kpFunExt) {
 
     //pathNames, 表操作之函數名
     let pathNames = []
-    if (useDbOrm) {
-        each(tableNames, (tableName) => {
-            each(methods, (methodName) => {
-                pathNames.push(`${tableName}.${methodName}`)
-            })
+    each(tableNames, (tableName) => {
+        each(methods, (methodName) => {
+            pathNames.push(`${tableName}.${methodName}`)
         })
-        pathNames = uniq(pathNames)
-    }
+    })
+    pathNames = uniq(pathNames)
 
     //check, 前端以函數名之路徑綁定(見funcPath.mjs與WServWebdataClient之bindFuncs), 函數名須可綁定
     each(pathNames, (pathName) => {
@@ -294,6 +222,84 @@ function parseOpt(rd, { tableNames: keyTableNames = 'tableNamesExec', methods: k
         throw new Error(`${from(r[1])}[${r[1]}] conflicts with ${from(r[0])}[${r[0]}] on the client binding path`)
     }
 
+}
+
+
+/**
+ * 解析與檢查資料通道之設定, 無副作用(不呼叫使用端函數、不修改輸入), 設定錯誤時拋錯; 訊息一律用WServWebdataServer對外之參數名
+ *
+ * @param {Function} rd 輸入選項讀取器(wsemi之getOptReader), 鍵同WServWebdataServer之opt
+ * @param {Object} [kpKey={}] 輸入鍵名對照, 供直接建構WServWebdataServerExec時用
+ * @param {String} [kpKey.tableNames='tableNamesExec'] 輸入表名清單之鍵名
+ * @param {String} [kpKey.methods='methodsExec'] 輸入方法清單之鍵名
+ * @returns {Object} 回傳正規化後之設定
+ */
+function parseOpt(rd, { tableNames: keyTableNames = 'tableNamesExec', methods: keyMethods = 'methodsExec' } = {}) {
+
+    //getUserIdByToken, 由外部提供呼叫函數, 提供token回傳使用userID; 有給卻非函數時拋錯, 否則全部呼叫會靜默變成匿名
+    let getUserIdByToken = rd.strict('getUserIdByToken', async () => {
+        return ''
+    }, isCallbackFun, 'a function')
+
+    //useDbOrm, 非布林者視為未指定而關閉資料通道(另給了資料通道之設定者由WServWebdataServer拒絕)
+    let useDbOrm = rd('useDbOrm', false, isbol, 'a boolean', 'false')
+
+    //operOrm, ORM的泛用接口procCommon
+    let operOrm = null
+    if (useDbOrm) {
+        operOrm = readRequired(rd, 'operOrm', isCallbackFun, 'a function when opt.useDbOrm is true')
+    }
+
+    //tableNames, 指定能被呼叫的表名, 各表名需隸屬於ORM, 才能被ORM的泛用接口procCommon處理
+    let tableNames = []
+    if (useDbOrm) {
+        tableNames = readNames(rd, keyTableNames, {
+            name: 'tableNamesExec',
+            required: true,
+            desc: 'an array of non-empty strings when opt.useDbOrm is true',
+        })
+    }
+
+    //methods, 有給但非陣列(含讀取拋錯)時拋錯, 不可靜默改用預設而開放寫入方法
+    let methods = []
+    if (useDbOrm) {
+        methods = readNames(rd, keyMethods, { name: 'methodsExec' })
+        if (methods === null) {
+            // methods = ['select', 'insert', 'save', 'del', 'dellAll']
+            methods = ['select', 'insert', 'save', 'del']
+        }
+    }
+
+    //authorizeExec, 表操作之授權函數, 資料通道是資料表直接開放給前端之處, 表操作之授權在此, operOrm可能亦被伺服端程式呼叫而分不出呼叫來源故不負責授權
+    let authorizeExec = null
+    if (useDbOrm) {
+        authorizeExec = readRequired(rd, 'authorizeExec', isCallbackFun, 'a function when opt.useDbOrm is true')
+    }
+
+    //kpFunExt, 使用端提供之擴充函數; 有給須為一般物件且各值須為函數, 否則拋錯(類別實例等其原型上之函數不會被走訪, 接受即靜默遺失; isPlainObj收模組命名空間物件, 故併用isobj拒絕); 其後一律用快照
+    let kpFunExt = readFuncs(rd.strict('kpFunExt', {}, (v) => {
+        return isobj(v) && isPlainObj(v)
+    }, 'a plain object'))
+
+    //checkTimeoutMs, 檢查函數(getUserIdByToken、authorizeExec)每次呼叫之時限, 無效取預設
+    let checkTimeoutMs = rd.int('checkTimeoutMs', 10000, { use: 'timer', min: 1 }, 'an integer from 1 to 2147483647')
+
+    //sysFuncsPublic, 無須身分(getUserIdByToken得空字串)即可呼叫之系統函數, 未列者須getUserIdByToken得非空字串; 有給須為陣列且元素須為系統函數名, 否則拋錯(不可靜默忽略而使部署方以為已公開或已收緊)
+    //預設三者皆公開(相容既有行為: 已發布之前端元件輪詢不帶token, 預設收緊會使其同步失效; 跨套件原則: 框架預設多為放行, 使用方須自行設定), 建議使用端於前端改用帶token之元件後設為只公開['[sys:getFuncList]']
+    let sysFuncsPublic = readList(rd, 'sysFuncsPublic', {
+        desc: `an array of ${sysFuncsDesc}`,
+        checkItem: (v) => {
+            return sysFuncs.includes(v)
+        },
+        descItem: `one of ${sysFuncsDesc}`,
+    })
+    if (sysFuncsPublic === null) {
+        sysFuncsPublic = ['[sys:getFuncList]', '[sys:polling]', '[sys:getTableTags]']
+    }
+
+    //checkFuncNames, 函數名之檢查(未開啟資料通道時tableNames與methods皆為空陣列, 只檢查kpFunExt)
+    checkFuncNames(tableNames, methods, kpFunExt)
+
     return {
         getUserIdByToken,
         useDbOrm,
@@ -304,7 +310,6 @@ function parseOpt(rd, { tableNames: keyTableNames = 'tableNamesExec', methods: k
         kpFunExt,
         sysFuncsPublic,
         checkTimeoutMs,
-        pathNames,
     }
 }
 
@@ -341,6 +346,9 @@ function WServWebdataServerExec(instWConverServer, opt = {}) {
         diag = genDiag({ logDetail: false, funLog: null }, book)
     }
 
+    //recvPlanTables, 內部選項(由WServWebdataServer交入): 建構完成時以planTables呼叫一次, 供其addTables於執行中加入資料表
+    let recvPlanTables = rd.read('recvPlanTables')
+
     //emitErr, 發出error事件, 監聽者拋錯時由evEmit隔離, 不中斷流程; 一律於pm.resolve之後呼叫(先回應再發事件)
     let emitErr = (err) => {
         evEmit(instWConverServer, 'error', [err])
@@ -376,6 +384,30 @@ function WServWebdataServerExec(instWConverServer, opt = {}) {
         })
     }
 
+    //planTables, 規劃加入資料表之表操作: names為欲加入之表名, 已加入者略過; 以「既有加新增」之全部表名檢查(同建構時之checkFuncNames), 不合者拋錯而未改變任何狀態;
+    //回傳物件: names為其中新增者, tableNames為加入後之全部表名, methods為方法清單, commit為生效函數(方法清單與授權同建構時之設定, 不拋錯)
+    let planTables = (names) => {
+        let namesNew = uniq(names).filter((v) => !tableNames.includes(v))
+        let namesAll = [...tableNames, ...namesNew]
+        if (namesNew.length > 0) {
+            checkFuncNames(namesAll, methods, kpFunExt)
+        }
+        return {
+            names: namesNew,
+            tableNames: namesAll,
+            methods,
+            commit: () => {
+                tableNames = namesAll
+                each(buildFuncs(namesNew, methods, operOrm, authorizeExec, checkTimeoutMs), (v, k) => {
+                    funcs[k] = v
+                })
+            },
+        }
+    }
+    if (isCallbackFun(recvPlanTables)) {
+        recvPlanTables(planTables)
+    }
+
     //execFun, req為本請求之狀態: own為本請求之遮罩, 取得token前為共用者(diag), 取得後改為先套共用者再遮自己之token(genOwnMask), 故不論反查結果為何, 本請求自己之回應與事件皆遮住自己之token;
     //release為共用清單之釋放函數: 反查得非空身分之後token才記錄於book, 並保留至本請求結束(含下方收尾之回應與事件遮罩), 使進行中請求之token不被近期上限(128個)淘汰而漏遮
     //why: 共用清單作用於全部使用者之訊息, 其內容須來自已確認之身分; 未通過反查者只遮其自己之輸出
@@ -406,7 +438,7 @@ function WServWebdataServerExec(instWConverServer, opt = {}) {
             return pm //提前離開
         }
 
-        //[sys:polling], 輸入為{ clientId, __sysToken__ }(非{ __sysInputArgs__, __sysToken__ }), 由w-serv-broadcast處理並經其opt.verifyPolling(身分關卡, 見genPollingGate)
+        //[sys:polling], 輸入為{ clientId, mark, __sysToken__ }(非{ __sysInputArgs__, __sysToken__ }), 由w-serv-broadcast處理並經其opt.verifyPolling(身分關卡, 見genPollingGate)
         //其回覆為非同步, 本函數若同步回應則先結算者勝出而輪詢每輪失敗, 故廣播仍運作時只略過(不回應, 且不可回傳pm: 其被w-serv-broadcast拒絕時會使下方execute監聽器之catch多發一則error事件)
         //廣播已停止(clearBroadcast)或未建構時維持既有回應invalid token(rulebook L16), 不反查
         if (func === '[sys:polling]') {

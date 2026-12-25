@@ -29,7 +29,7 @@
 <nav >
     
     
-    <h2><a href="index.html">Home</a></h2><h3>Classes</h3><ul><li><a href="WServWebdataClient.html">WServWebdataClient</a></li><li><a href="WServWebdataServer.html">WServWebdataServer</a></li></ul><h3>Global</h3><ul><li><a href="global.html#bindFuncByPath">bindFuncByPath</a></li><li><a href="global.html#callCheck">callCheck</a></li><li><a href="global.html#checkFind">checkFind</a></li><li><a href="global.html#checkOpt">checkOpt</a></li><li><a href="global.html#findFuncPathConflict">findFuncPathConflict</a></li><li><a href="global.html#genPollingGate">genPollingGate</a></li><li><a href="global.html#genTagDef">genTagDef</a></li><li><a href="global.html#getFuncByPath">getFuncByPath</a></li><li><a href="global.html#getFuncPath">getFuncPath</a></li><li><a href="global.html#isBindableFuncPath">isBindableFuncPath</a></li><li><a href="global.html#parseOpt">parseOpt</a></li><li><a href="global.html#parseToken">parseToken</a></li><li><a href="global.html#parseUserId">parseUserId</a></li><li><a href="global.html#readList">readList</a></li><li><a href="global.html#readRequired">readRequired</a></li><li><a href="global.html#removeListeners">removeListeners</a></li></ul>
+    <h2><a href="index.html">Home</a></h2><h3>Classes</h3><ul><li><a href="WServWebdataClient.html">WServWebdataClient</a></li><li><a href="WServWebdataServer.html">WServWebdataServer</a><ul class='methods'><li data-type='method'><a href="WServWebdataServer.html#.addTables">addTables</a></li></ul></li></ul><h3>Global</h3><ul><li><a href="global.html#addFuncByPath">addFuncByPath</a></li><li><a href="global.html#bindFuncByPath">bindFuncByPath</a></li><li><a href="global.html#callCheck">callCheck</a></li><li><a href="global.html#checkFind">checkFind</a></li><li><a href="global.html#checkFuncNames">checkFuncNames</a></li><li><a href="global.html#checkOpt">checkOpt</a></li><li><a href="global.html#checkTablesSync">checkTablesSync</a></li><li><a href="global.html#findFuncPathConflict">findFuncPathConflict</a></li><li><a href="global.html#genPollingGate">genPollingGate</a></li><li><a href="global.html#genTagDef">genTagDef</a></li><li><a href="global.html#getFuncByPath">getFuncByPath</a></li><li><a href="global.html#getFuncPath">getFuncPath</a></li><li><a href="global.html#isBindableFuncPath">isBindableFuncPath</a></li><li><a href="global.html#parseOpt">parseOpt</a></li><li><a href="global.html#parseToken">parseToken</a></li><li><a href="global.html#parseUserId">parseUserId</a></li><li><a href="global.html#readList">readList</a></li><li><a href="global.html#readNames">readNames</a></li><li><a href="global.html#readRequired">readRequired</a></li><li><a href="global.html#removeListeners">removeListeners</a></li></ul>
     
 </nav>
 
@@ -124,6 +124,212 @@
 
     
         <h3 class="subsection-title">Methods</h3>
+
+        
+            
+
+    
+
+    <h4 class="name" id="addFuncByPath"><span class="type-signature"></span>addFuncByPath<span class="signature">(root, name, fn)</span><span class="type-signature"> &rarr; {String}</span></h4>
+
+    
+
+
+
+
+<dl class="details">
+    
+    <dt class="tag-description">Description:</dt>
+    <dd class="tag-description"><ul class="dummy"><li><p>依函數名之路徑將fn補綁到已交給使用端之root: 只綁到尚無成員之位置, 不覆蓋任何既有成員(先前綁定者、使用端自行加入或替換者), 不改寫root上之其他內容</p></li></ul></dd>
+    
+
+    
+    <dt class="tag-source">Source:</dt>
+    <dd class="tag-source"><ul class="dummy"><li>
+        <a href="funcPath.mjs.html">funcPath.mjs</a>, <a href="funcPath.mjs.html#line82">line 82</a>
+    </li></ul></dd>
+    
+
+    
+
+    
+
+    
+
+    
+
+    
+
+    
+
+    
+
+    
+
+    
+
+    
+
+    
+
+    
+
+    
+
+    
+
+    
+</dl>
+
+
+
+
+
+
+
+
+
+
+
+
+
+    <h5 class="h5-parameters">Parameters:</h5>
+    
+
+<table class="params">
+    <thead>
+    <tr>
+        
+        <th>Name</th>
+        
+
+        <th>Type</th>
+
+        
+
+        
+
+        <th class="last">Description</th>
+    </tr>
+    </thead>
+
+    <tbody>
+    
+
+        <tr>
+            
+                <td class="name"><code>root</code></td>
+            
+
+            <td class="type">
+            
+                
+<span class="param-type">Object</span>
+
+
+
+            
+            </td>
+
+            
+
+            
+
+            <td class="description last"><p>輸入綁定之根物件</p></td>
+        </tr>
+
+    
+
+        <tr>
+            
+                <td class="name"><code>name</code></td>
+            
+
+            <td class="type">
+            
+                
+<span class="param-type">String</span>
+
+
+
+            
+            </td>
+
+            
+
+            
+
+            <td class="description last"><p>輸入函數名字串</p></td>
+        </tr>
+
+    
+
+        <tr>
+            
+                <td class="name"><code>fn</code></td>
+            
+
+            <td class="type">
+            
+                
+<span class="param-type">*</span>
+
+
+
+            
+            </td>
+
+            
+
+            
+
+            <td class="description last"><p>輸入要綁定之值</p></td>
+        </tr>
+
+    
+    </tbody>
+</table>
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+<h5 class="h5-returns">Returns:</h5>
+
+        
+<div class="param-desc">
+    <p>回傳結果字串, 'bound'為已綁定, 'invalid'為函數名無法綁定(同bindFuncByPath之略過), 'conflict'為與既有成員衝突(該位置已有成員、途中之成員不是物件, 或使用端使其不可讀寫)</p>
+</div>
+
+
+
+<dl class="param-type">
+    <dt>
+        Type
+    </dt>
+    <dd>
+        
+<span class="param-type">String</span>
+
+
+
+    </dd>
+</dl>
+
+    
+
+
 
         
             
@@ -967,7 +1173,7 @@ console.log(r)
 
     
 
-    <h4 class="name" id="checkOpt"><span class="type-signature"></span>checkOpt<span class="signature">(tableNames, kpOrm)</span><span class="type-signature"> &rarr; {Boolean}</span></h4>
+    <h4 class="name" id="checkFuncNames"><span class="type-signature"></span>checkFuncNames<span class="signature">(tableNames, methods, kpFunExt)</span><span class="type-signature"></span></h4>
 
     
 
@@ -977,13 +1183,13 @@ console.log(r)
 <dl class="details">
     
     <dt class="tag-description">Description:</dt>
-    <dd class="tag-description"><ul class="dummy"><li><p>檢查資料同步之設定, 無副作用(不呼叫使用端函數、不掛監聽), 設定錯誤時拋錯</p></li></ul></dd>
+    <dd class="tag-description"><ul class="dummy"><li><p>檢查全部函數名(表操作與kpFunExt), 不合者拋錯, 無副作用; 建構時與執行中加入資料表時共用, 後者給予「既有加新增」之全部表名</p></li></ul></dd>
     
 
     
     <dt class="tag-source">Source:</dt>
     <dd class="tag-source"><ul class="dummy"><li>
-        <a href="WServWebdataServerSync.mjs.html">WServWebdataServerSync.mjs</a>, <a href="WServWebdataServerSync.mjs.html#line19">line 19</a>
+        <a href="WServWebdataServerExec.mjs.html">WServWebdataServerExec.mjs</a>, <a href="WServWebdataServerExec.mjs.html#line172">line 172</a>
     </li></ul></dd>
     
 
@@ -1072,6 +1278,205 @@ console.log(r)
 
             
 
+            <td class="description last"><p>輸入全部表名陣列</p></td>
+        </tr>
+
+    
+
+        <tr>
+            
+                <td class="name"><code>methods</code></td>
+            
+
+            <td class="type">
+            
+                
+<span class="param-type">Array</span>
+
+
+
+            
+            </td>
+
+            
+
+            
+
+            <td class="description last"><p>輸入方法名陣列</p></td>
+        </tr>
+
+    
+
+        <tr>
+            
+                <td class="name"><code>kpFunExt</code></td>
+            
+
+            <td class="type">
+            
+                
+<span class="param-type">Object</span>
+
+
+
+            
+            </td>
+
+            
+
+            
+
+            <td class="description last"><p>輸入擴充函數之快照(見readFuncs)</p></td>
+        </tr>
+
+    
+    </tbody>
+</table>
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+        
+            
+
+    
+
+    <h4 class="name" id="checkOpt"><span class="type-signature"></span>checkOpt<span class="signature">(tableNames, kpOrm, cfg<span class="signature-attributes">opt</span>)</span><span class="type-signature"> &rarr; {Boolean}</span></h4>
+
+    
+
+
+
+
+<dl class="details">
+    
+    <dt class="tag-description">Description:</dt>
+    <dd class="tag-description"><ul class="dummy"><li><p>檢查資料同步之設定, 無副作用(不呼叫使用端函數、不掛監聽), 設定錯誤時拋錯</p></li></ul></dd>
+    
+
+    
+    <dt class="tag-source">Source:</dt>
+    <dd class="tag-source"><ul class="dummy"><li>
+        <a href="WServWebdataServerSync.mjs.html">WServWebdataServerSync.mjs</a>, <a href="WServWebdataServerSync.mjs.html#line24">line 24</a>
+    </li></ul></dd>
+    
+
+    
+
+    
+
+    
+
+    
+
+    
+
+    
+
+    
+
+    
+
+    
+
+    
+
+    
+
+    
+
+    
+
+    
+
+    
+</dl>
+
+
+
+
+
+
+
+
+
+
+
+
+
+    <h5 class="h5-parameters">Parameters:</h5>
+    
+
+<table class="params">
+    <thead>
+    <tr>
+        
+        <th>Name</th>
+        
+
+        <th>Type</th>
+
+        
+        <th>Attributes</th>
+        
+
+        
+        <th>Default</th>
+        
+
+        <th class="last">Description</th>
+    </tr>
+    </thead>
+
+    <tbody>
+    
+
+        <tr>
+            
+                <td class="name"><code>tableNames</code></td>
+            
+
+            <td class="type">
+            
+                
+<span class="param-type">Array</span>
+
+
+
+            
+            </td>
+
+            
+                <td class="attributes">
+                
+
+                
+
+                
+                </td>
+            
+
+            
+                <td class="default">
+                
+                </td>
+            
+
             <td class="description last"><p>輸入同步表名陣列</p></td>
         </tr>
 
@@ -1093,10 +1498,172 @@ console.log(r)
             </td>
 
             
+                <td class="attributes">
+                
 
+                
+
+                
+                </td>
+            
+
+            
+                <td class="default">
+                
+                </td>
             
 
             <td class="description last"><p>輸入各資料表的操作物件</p></td>
+        </tr>
+
+    
+
+        <tr>
+            
+                <td class="name"><code>cfg</code></td>
+            
+
+            <td class="type">
+            
+                
+<span class="param-type">Object</span>
+
+
+
+            
+            </td>
+
+            
+                <td class="attributes">
+                
+                    &lt;optional><br>
+                
+
+                
+
+                
+                </td>
+            
+
+            
+                <td class="default">
+                
+                    <code>{}</code>
+                
+                </td>
+            
+
+            <td class="description last"><p>輸入設定物件</p>
+                <h6>Properties</h6>
+                
+
+<table class="params">
+    <thead>
+    <tr>
+        
+        <th>Name</th>
+        
+
+        <th>Type</th>
+
+        
+        <th>Attributes</th>
+        
+
+        
+        <th>Default</th>
+        
+
+        <th class="last">Description</th>
+    </tr>
+    </thead>
+
+    <tbody>
+    
+
+        <tr>
+            
+                <td class="name"><code>required</code></td>
+            
+
+            <td class="type">
+            
+                
+<span class="param-type">Boolean</span>
+
+
+
+            
+            </td>
+
+            
+                <td class="attributes">
+                
+                    &lt;optional><br>
+                
+
+                
+
+                
+                </td>
+            
+
+            
+                <td class="default">
+                
+                    <code>false</code>
+                
+                </td>
+            
+
+            <td class="description last"><p>輸入kpOrm為空物件時是否仍須逐表檢查, 預設false(建構時視為不需同步); 執行中加入同步表時給true, 不可靜默不同步</p></td>
+        </tr>
+
+    
+
+        <tr>
+            
+                <td class="name"><code>callUser</code></td>
+            
+
+            <td class="type">
+            
+                
+<span class="param-type">function</span>
+
+
+
+            
+            </td>
+
+            
+                <td class="attributes">
+                
+                    &lt;optional><br>
+                
+
+                
+
+                
+                </td>
+            
+
+            
+                <td class="default">
+                
+                    <code>(fun)=>fun()</code>
+                
+                </td>
+            
+
+            <td class="description last"><p>輸入執行使用端程式之函數, 讀取kpOrm與其實體(可能為存取器)皆經之, 執行中加入同步表時由其遮罩使用端程式所拋之值, 預設直接執行</p></td>
+        </tr>
+
+    
+    </tbody>
+</table>
+
+            </td>
         </tr>
 
     
@@ -1149,6 +1716,520 @@ console.log(r)
 
     
 
+    <h4 class="name" id="checkTablesSync"><span class="type-signature"></span>checkTablesSync<span class="signature">(tableNames, kpOrm, exec, cfg<span class="signature-attributes">opt</span>)</span><span class="type-signature"> &rarr; {Boolean}</span></h4>
+
+    
+
+
+
+
+<dl class="details">
+    
+    <dt class="tag-description">Description:</dt>
+    <dd class="tag-description"><ul class="dummy"><li><p>檢查同步表, 不合者拋錯, 無副作用; 建構時與執行中加入資料表時共用</p></li></ul></dd>
+    
+
+    
+    <dt class="tag-source">Source:</dt>
+    <dd class="tag-source"><ul class="dummy"><li>
+        <a href="WServWebdataServer.mjs.html">WServWebdataServer.mjs</a>, <a href="WServWebdataServer.mjs.html#line52">line 52</a>
+    </li></ul></dd>
+    
+
+    
+
+    
+
+    
+
+    
+
+    
+
+    
+
+    
+
+    
+
+    
+
+    
+
+    
+
+    
+
+    
+
+    
+
+    
+</dl>
+
+
+
+
+
+
+
+
+
+
+
+
+
+    <h5 class="h5-parameters">Parameters:</h5>
+    
+
+<table class="params">
+    <thead>
+    <tr>
+        
+        <th>Name</th>
+        
+
+        <th>Type</th>
+
+        
+        <th>Attributes</th>
+        
+
+        
+        <th>Default</th>
+        
+
+        <th class="last">Description</th>
+    </tr>
+    </thead>
+
+    <tbody>
+    
+
+        <tr>
+            
+                <td class="name"><code>tableNames</code></td>
+            
+
+            <td class="type">
+            
+                
+<span class="param-type">Array</span>
+|
+
+<span class="param-type">null</span>
+
+
+
+            
+            </td>
+
+            
+                <td class="attributes">
+                
+
+                
+
+                
+                </td>
+            
+
+            
+                <td class="default">
+                
+                </td>
+            
+
+            <td class="description last"><p>輸入同步表名陣列, 各元素之索引用於訊息</p></td>
+        </tr>
+
+    
+
+        <tr>
+            
+                <td class="name"><code>kpOrm</code></td>
+            
+
+            <td class="type">
+            
+                
+<span class="param-type">Object</span>
+
+
+
+            
+            </td>
+
+            
+                <td class="attributes">
+                
+
+                
+
+                
+                </td>
+            
+
+            
+                <td class="default">
+                
+                </td>
+            
+
+            <td class="description last"><p>輸入各資料表的操作物件</p></td>
+        </tr>
+
+    
+
+        <tr>
+            
+                <td class="name"><code>exec</code></td>
+            
+
+            <td class="type">
+            
+                
+<span class="param-type">Object</span>
+
+
+
+            
+            </td>
+
+            
+                <td class="attributes">
+                
+
+                
+
+                
+                </td>
+            
+
+            
+                <td class="default">
+                
+                </td>
+            
+
+            <td class="description last"><p>輸入資料通道之設定</p>
+                <h6>Properties</h6>
+                
+
+<table class="params">
+    <thead>
+    <tr>
+        
+        <th>Name</th>
+        
+
+        <th>Type</th>
+
+        
+
+        
+
+        <th class="last">Description</th>
+    </tr>
+    </thead>
+
+    <tbody>
+    
+
+        <tr>
+            
+                <td class="name"><code>tableNames</code></td>
+            
+
+            <td class="type">
+            
+                
+<span class="param-type">Array</span>
+
+
+
+            
+            </td>
+
+            
+
+            
+
+            <td class="description last"><p>輸入能被操作之全部表名</p></td>
+        </tr>
+
+    
+
+        <tr>
+            
+                <td class="name"><code>methods</code></td>
+            
+
+            <td class="type">
+            
+                
+<span class="param-type">Array</span>
+
+
+
+            
+            </td>
+
+            
+
+            
+
+            <td class="description last"><p>輸入方法清單</p></td>
+        </tr>
+
+    
+    </tbody>
+</table>
+
+            </td>
+        </tr>
+
+    
+
+        <tr>
+            
+                <td class="name"><code>cfg</code></td>
+            
+
+            <td class="type">
+            
+                
+<span class="param-type">Object</span>
+
+
+
+            
+            </td>
+
+            
+                <td class="attributes">
+                
+                    &lt;optional><br>
+                
+
+                
+
+                
+                </td>
+            
+
+            
+                <td class="default">
+                
+                    <code>{}</code>
+                
+                </td>
+            
+
+            <td class="description last"><p>輸入設定物件</p>
+                <h6>Properties</h6>
+                
+
+<table class="params">
+    <thead>
+    <tr>
+        
+        <th>Name</th>
+        
+
+        <th>Type</th>
+
+        
+        <th>Attributes</th>
+        
+
+        
+        <th>Default</th>
+        
+
+        <th class="last">Description</th>
+    </tr>
+    </thead>
+
+    <tbody>
+    
+
+        <tr>
+            
+                <td class="name"><code>namesOrm</code></td>
+            
+
+            <td class="type">
+            
+                
+<span class="param-type">Array</span>
+|
+
+<span class="param-type">null</span>
+
+
+
+            
+            </td>
+
+            
+                <td class="attributes">
+                
+                    &lt;optional><br>
+                
+
+                
+
+                
+                </td>
+            
+
+            
+                <td class="default">
+                
+                    <code>tableNames</code>
+                
+                </td>
+            
+
+            <td class="description last"><p>輸入須檢查kpOrm之表名, 執行中加入者只檢查新增之表(既有者已於加入時檢查)</p></td>
+        </tr>
+
+    
+
+        <tr>
+            
+                <td class="name"><code>required</code></td>
+            
+
+            <td class="type">
+            
+                
+<span class="param-type">Boolean</span>
+
+
+
+            
+            </td>
+
+            
+                <td class="attributes">
+                
+                    &lt;optional><br>
+                
+
+                
+
+                
+                </td>
+            
+
+            
+                <td class="default">
+                
+                    <code>false</code>
+                
+                </td>
+            
+
+            <td class="description last"><p>輸入kpOrm為空物件時是否仍須逐表檢查, 見Sync之checkOpt</p></td>
+        </tr>
+
+    
+
+        <tr>
+            
+                <td class="name"><code>callUser</code></td>
+            
+
+            <td class="type">
+            
+                
+<span class="param-type">function</span>
+
+
+
+            
+            </td>
+
+            
+                <td class="attributes">
+                
+                    &lt;optional><br>
+                
+
+                
+
+                
+                </td>
+            
+
+            
+                <td class="default">
+                
+                </td>
+            
+
+            <td class="description last"><p>輸入執行使用端程式之函數, 見Sync之checkOpt</p></td>
+        </tr>
+
+    
+    </tbody>
+</table>
+
+            </td>
+        </tr>
+
+    
+    </tbody>
+</table>
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+<h5 class="h5-returns">Returns:</h5>
+
+        
+<div class="param-desc">
+    <p>回傳是否同步(建構時kpOrm為空物件者不同步)</p>
+</div>
+
+
+
+<dl class="param-type">
+    <dt>
+        Type
+    </dt>
+    <dd>
+        
+<span class="param-type">Boolean</span>
+
+
+
+    </dd>
+</dl>
+
+    
+
+
+
+        
+            
+
+    
+
     <h4 class="name" id="findFuncPathConflict"><span class="type-signature"></span>findFuncPathConflict<span class="signature">(names)</span><span class="type-signature"> &rarr; {Array|null}</span></h4>
 
     
@@ -1165,7 +2246,7 @@ console.log(r)
     
     <dt class="tag-source">Source:</dt>
     <dd class="tag-source"><ul class="dummy"><li>
-        <a href="funcPath.mjs.html">funcPath.mjs</a>, <a href="funcPath.mjs.html#line102">line 102</a>
+        <a href="funcPath.mjs.html">funcPath.mjs</a>, <a href="funcPath.mjs.html#line138">line 138</a>
     </li></ul></dd>
     
 
@@ -1321,7 +2402,7 @@ console.log(r)
     
     <dt class="tag-description">Description:</dt>
     <dd class="tag-description"><ul class="dummy"><li><p>產生輪詢([sys:polling])之身分關卡, 供注入w-serv-broadcast之opt.verifyPolling, 使輪詢與其他函數一樣先驗證身分</p>
-<p>輪詢之輸入為{ clientId, <strong>sysToken</strong> }(前端opt.getToken之值放於固定鍵__sysToken__), 不是資料通道之{ <strong>sysInputArgs</strong>, <strong>sysToken</strong> }, 由w-serv-broadcast於資料通道之前處理,
+<p>輪詢之輸入為{ clientId, mark, <strong>sysToken</strong> }(前端opt.getToken之值放於固定鍵__sysToken__; mark由w-serv-broadcast自用, 本關卡不讀), 不是資料通道之{ <strong>sysInputArgs</strong>, <strong>sysToken</strong> }, 由w-serv-broadcast於資料通道之前處理,
 故身分關卡不在資料通道(Exec)的execFun內, 而經鉤子注入; execFun對[sys:polling]只略過(不回應), 見Exec</p>
 <p>關卡依序: ①帶token鍵者以getUserIdByToken(token)反查userId(即驗證身分之步驟), 每輪恰1次, 拋錯、reject或逾時一律拒絕(含公開者), token超過長度上限者不反查即拒, 結果為undefined、null以外之非字串者拒絕; 未帶token鍵者(舊版前端元件)未出示token, 以空身分處理而不反查;
 ②userId為空字串者, 須[sys:polling]列於sysFuncsPublic(預設即列入)方放行; ③clientId須歸屬該身分: 首次放行時綁定clientId與userId, 其後以不同userId輪詢同一clientId即拒(clientId由前端自訂, 否則知道他人clientId者可取走其廣播), 唯匿名(空身分)之綁定可由較晚進入關卡之有身分者直接改綁(見〈匿名改綁〉)
@@ -1330,7 +2411,7 @@ console.log(r)
 只准進入關卡晚於該綁定之序號者改綁. 序號於綁定建立時(含解除後重新建立)取得; 同身分刷新者, 距上次放行未滿10秒即沿用原序號(其使用者自建立起未變), 滿10秒則取新序號(原使用者可能已離線, 由後來者進入).
 較早進入而反查較慢之有身分輪詢, 完成時該clientId可能已由後來之匿名者使用中, 故拒絕; 進入時綁定已建立而匿名者持續輪詢者, 其間之刷新不影響該有身分輪詢於反查完成時放行.
 代價為知道匿名前端之clientId而持有有效身分者可接手該clientId, 原前端須重建(新clientId); 有身分者之綁定不可由他身分或匿名改綁</p>
-<p>綁定之生命週期: 只記{ userId, t, n }, t為該clientId最後一次被本關卡放行之時刻, n為綁定之序號(與各輪詢進入關卡時所取者同一遞增數列, 供判定改綁者是否較晚進入, 更新之時機見〈匿名改綁〉). 他身分來輪詢時, 距t未滿10秒者拒絕, 滿10秒者以getClients()判定, 不在線者才解除而改由他身分綁定, 仍在線者拒絕且不改t; 一次判定處理全部滿10秒之綁定, 兩次判定至少相隔1秒, 未滿者不判定而拒絕.
+<p>綁定之生命週期: 只記{ userId, t, n }, t為該clientId最後一次被本關卡放行之時刻, n為綁定之序號(與各輪詢進入關卡時所取者同一遞增數列, 供判定改綁者是否較晚進入, 更新之時機見〈匿名改綁〉). 他身分來輪詢時, 距t未滿10秒者拒絕, 滿10秒者以hasClient(clientId)判定, 不在線者才解除而改由他身分綁定, 仍在線者拒絕且不改t; 一次判定處理全部滿10秒之綁定, 兩次判定至少相隔1秒, 未滿者不判定而拒絕.
 不靠clientLeave事件解除: 收到時該clientId可能已由原身分重新進入, 且使用端先註冊之監聽拋錯時本套件收不到. 10秒不可改短: 放行到w-serv-broadcast記為在線之間有數個微任務, 短於此者兩個身分會同時被放行
 建立新綁定時每10秒至多清理一次殘留之綁定, 不另設計時器; 停止(stop)時全部解除並不再綁定; 被拒絕之輪詢不建立、不刷新綁定</p></li></ul></dd>
     
@@ -1569,7 +2650,7 @@ console.log(r)
 
         <tr>
             
-                <td class="name"><code>getClients</code></td>
+                <td class="name"><code>hasClient</code></td>
             
 
             <td class="type">
@@ -1597,12 +2678,12 @@ console.log(r)
             
                 <td class="default">
                 
-                    <code>()=>[]</code>
+                    <code>()=>false</code>
                 
                 </td>
             
 
-            <td class="description last"><p>輸入取得在線清單之函數, 回傳[{ key: <clientId> }], 預設()=&gt;[]</p></td>
+            <td class="description last"><p>輸入查詢clientId是否在線之函數, 須同步回傳布林值(w-serv-broadcast伺服端之hasClient, 只查一筆而不複製在線清單), 預設()=&gt;false</p></td>
         </tr>
 
     
@@ -1866,7 +2947,7 @@ console.log(r)
     
     <dt class="tag-source">Source:</dt>
     <dd class="tag-source"><ul class="dummy"><li>
-        <a href="funcPath.mjs.html">funcPath.mjs</a>, <a href="funcPath.mjs.html#line81">line 81</a>
+        <a href="funcPath.mjs.html">funcPath.mjs</a>, <a href="funcPath.mjs.html#line117">line 117</a>
     </li></ul></dd>
     
 
@@ -2364,7 +3445,7 @@ console.log(r)
     
     <dt class="tag-source">Source:</dt>
     <dd class="tag-source"><ul class="dummy"><li>
-        <a href="WServWebdataServer.mjs.html">WServWebdataServer.mjs</a>, <a href="WServWebdataServer.mjs.html#line36">line 36</a>
+        <a href="WServWebdataServer.mjs.html">WServWebdataServer.mjs</a>, <a href="WServWebdataServer.mjs.html#line82">line 82</a>
     </li></ul></dd>
     
 
@@ -2522,7 +3603,7 @@ console.log(r)
     
     <dt class="tag-source">Source:</dt>
     <dd class="tag-source"><ul class="dummy"><li>
-        <a href="WServWebdataServerExec.mjs.html">WServWebdataServerExec.mjs</a>, <a href="WServWebdataServerExec.mjs.html#line174">line 174</a>
+        <a href="WServWebdataServerExec.mjs.html">WServWebdataServerExec.mjs</a>, <a href="WServWebdataServerExec.mjs.html#line237">line 237</a>
     </li></ul></dd>
     
 
@@ -2803,7 +3884,7 @@ console.log(r)
 
         
 <div class="param-desc">
-    <p>回傳正規化後之設定, 另含表操作之函數名陣列pathNames</p>
+    <p>回傳正規化後之設定</p>
 </div>
 
 
@@ -3164,7 +4245,7 @@ console.log(r)
     
     <dt class="tag-source">Source:</dt>
     <dd class="tag-source"><ul class="dummy"><li>
-        <a href="readOpt.mjs.html">readOpt.mjs</a>, <a href="readOpt.mjs.html#line39">line 39</a>
+        <a href="readOpt.mjs.html">readOpt.mjs</a>, <a href="readOpt.mjs.html#line40">line 40</a>
     </li></ul></dd>
     
 
@@ -3575,6 +4656,259 @@ console.log(r)
 
     
 
+    <h4 class="name" id="readNames"><span class="type-signature"></span>readNames<span class="signature">(rd, key, cfg<span class="signature-attributes">opt</span>)</span><span class="type-signature"> &rarr; {Array|null}</span></h4>
+
+    
+
+
+
+
+<dl class="details">
+    
+    <dt class="tag-description">Description:</dt>
+    <dd class="tag-description"><ul class="dummy"><li><p>讀取名稱陣列之鍵(表名清單與方法清單, 建構時與執行中加入資料表時共用): 同readList, 各元素須為非空字串</p></li></ul></dd>
+    
+
+    
+    <dt class="tag-source">Source:</dt>
+    <dd class="tag-source"><ul class="dummy"><li>
+        <a href="readOpt.mjs.html">readOpt.mjs</a>, <a href="readOpt.mjs.html#line72">line 72</a>
+    </li></ul></dd>
+    
+
+    
+
+    
+
+    
+
+    
+
+    
+
+    
+
+    
+
+    
+
+    
+
+    
+
+    
+
+    
+
+    
+
+    
+
+    
+</dl>
+
+
+
+
+
+
+
+
+
+
+
+
+
+    <h5 class="h5-parameters">Parameters:</h5>
+    
+
+<table class="params">
+    <thead>
+    <tr>
+        
+        <th>Name</th>
+        
+
+        <th>Type</th>
+
+        
+        <th>Attributes</th>
+        
+
+        
+        <th>Default</th>
+        
+
+        <th class="last">Description</th>
+    </tr>
+    </thead>
+
+    <tbody>
+    
+
+        <tr>
+            
+                <td class="name"><code>rd</code></td>
+            
+
+            <td class="type">
+            
+                
+<span class="param-type">function</span>
+
+
+
+            
+            </td>
+
+            
+                <td class="attributes">
+                
+
+                
+
+                
+                </td>
+            
+
+            
+                <td class="default">
+                
+                </td>
+            
+
+            <td class="description last"><p>輸入選項讀取器</p></td>
+        </tr>
+
+    
+
+        <tr>
+            
+                <td class="name"><code>key</code></td>
+            
+
+            <td class="type">
+            
+                
+<span class="param-type">String</span>
+
+
+
+            
+            </td>
+
+            
+                <td class="attributes">
+                
+
+                
+
+                
+                </td>
+            
+
+            
+                <td class="default">
+                
+                </td>
+            
+
+            <td class="description last"><p>輸入鍵名</p></td>
+        </tr>
+
+    
+
+        <tr>
+            
+                <td class="name"><code>cfg</code></td>
+            
+
+            <td class="type">
+            
+                
+<span class="param-type">Object</span>
+
+
+
+            
+            </td>
+
+            
+                <td class="attributes">
+                
+                    &lt;optional><br>
+                
+
+                
+
+                
+                </td>
+            
+
+            
+                <td class="default">
+                
+                    <code>{}</code>
+                
+                </td>
+            
+
+            <td class="description last"><p>輸入設定物件, name、required與desc同readList, desc預設'an array of non-empty strings'</p></td>
+        </tr>
+
+    
+    </tbody>
+</table>
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+<h5 class="h5-returns">Returns:</h5>
+
+        
+<div class="param-desc">
+    <p>回傳陣列之複本, 未給時為null</p>
+</div>
+
+
+
+<dl class="param-type">
+    <dt>
+        Type
+    </dt>
+    <dd>
+        
+<span class="param-type">Array</span>
+|
+
+<span class="param-type">null</span>
+
+
+
+    </dd>
+</dl>
+
+    
+
+
+
+        
+            
+
+    
+
     <h4 class="name" id="readRequired"><span class="type-signature"></span>readRequired<span class="signature">(rd, key, check, desc)</span><span class="type-signature"> &rarr; {*}</span></h4>
 
     
@@ -3591,7 +4925,7 @@ console.log(r)
     
     <dt class="tag-source">Source:</dt>
     <dd class="tag-source"><ul class="dummy"><li>
-        <a href="readOpt.mjs.html">readOpt.mjs</a>, <a href="readOpt.mjs.html#line17">line 17</a>
+        <a href="readOpt.mjs.html">readOpt.mjs</a>, <a href="readOpt.mjs.html#line18">line 18</a>
     </li></ul></dd>
     
 
@@ -3956,7 +5290,7 @@ console.log(r)
 <br class="clear">
 
 <footer>
-    Documentation generated by <a href="https://github.com/jsdoc3/jsdoc">JSDoc 4.0.5</a> on Fri Dec 25 2026 05:57:28 GMT+0800 (台北標準時間) using the <a href="https://github.com/clenemt/docdash">docdash</a> theme.
+    Documentation generated by <a href="https://github.com/jsdoc3/jsdoc">JSDoc 4.0.5</a> on Fri Dec 25 2026 22:42:50 GMT+0800 (台北標準時間) using the <a href="https://github.com/clenemt/docdash">docdash</a> theme.
 </footer>
 
 <script>prettyPrint();</script>

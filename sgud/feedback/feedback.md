@@ -14,3 +14,4 @@
 | 8 | 2026-12-24 | 自有套件 | wsemi | 承接列 5:wsemi 已提供 `isCallbackFun`,本套件改用並刪除自寫之 `src/isFunUsable.mjs`(27 種值對拍全同;列 5 結案) | `sgud/rule/rulebook.md` R21 |
 | 9 | 2026-12-24 | 自有套件 | w-sync-webdata | `updateTableTag` 對 `genTag` 之結果無檢查:執行期 `genTag` 拋錯會傳到發出 `change` 之處,回傳非字串者原樣成為時間戳.本套件已於自身包裝,單獨使用該套件者仍受影響,建議於該套件檢查 | `sgud/rule/rulebook.md` R2〈建構完成後之 genTag〉;`test/unit-genTag.test.mjs` 對改前碼之紅案 |
 | 10 | 2026-12-24 | 自有套件 | wsemi | `alive` 以系統時間(`Date.now()`)判定逾時:系統時間往回調時,往回調之前最後一次回報者之離線判定延後至時鐘追上.建議改用單調時鐘(如 `performance.now()`)計間隔;本套件之綁定已依下層之在線與否判斷,只剩此延後 | `sgud/rule/rulebook.md` L22 ⑥ |
+| 11 | 2026-12-25 | 全域技能 | role-handler-for-command-windows | 建議加一條:Git Bash 之 `sed -i` 會把 CRLF 檔整檔改為 LF(實測;只改一處亦然,加 `-b` 者保留),而只查「同一檔混用兩種換行」之檢查看不出.改 CRLF 檔以 Edit 或自行還原換行之腳本為之;驗收比對改前改後之換行格式,不只查是否混用 | 本次以 `sed -i` 改規則帳本一處,整檔由 CRLF 成為 LF,由逐檔比對改前副本發現後還原 |

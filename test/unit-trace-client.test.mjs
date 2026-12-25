@@ -1,10 +1,12 @@
 import assert from 'assert'
+import evem from 'wsemi/src/evem.mjs'
+import WServBroadcastClient from 'w-serv-broadcast/src/WServBroadcastClient.mjs'
 import { genTracer, drain } from './tools/tracer.mjs'
 import { extraHooks, genRun, linkCtl } from './tools/clientHarness.mjs'
 import WServWebdataClient from '../src/WServWebdataClient.mjs'
 
 
-//前端opt.onTrace(觀察回調): 本套件自身無計時器, 原樣轉交所包之w-serv-broadcast前端之opt.onTrace(1.1.14起), 事件之定義與時機見其JSDoc
+//前端opt.onTrace(觀察回調): 交還所包之w-serv-broadcast前端之opt.onTrace(1.1.14起)之事件, 事件不增不減, 其定義與時機見其JSDoc; 本套件自身亦以其result事件得知輪詢成功而重做未完成之重取, 先交還使用端再判斷
 //規格: 主控跨套件規格〈計時器相關函數之觀察回調與測試〉P3(未傳回調時行為不變)、P4(回調不影響被測函數)
 //  五種回調: 未傳、紀錄器、拋錯、回傳rejection、非函數, 同一情境結果須相同且無未處理之rejection
 //  事件須為凍結之{ type, ... }、欄位為原始值、不帶接收者(this為undefined)
@@ -22,7 +24,7 @@ describe('unit-trace-client', function() {
 
     let run = genRun(WServWebdataClient, cleans)
 
-    //w-serv-broadcast前端之事件種類(本套件原樣轉交, 不增不減; 不含w-sync-webdata之timeout、delayStart、delayEnd)
+    //w-serv-broadcast前端之事件種類(本套件原樣交還, 不增不減; 不含w-sync-webdata之timeout、delayStart、delayEnd)
     let typesBroadcast = ['start', 'tick', 'request', 'result', 'emit', 'deliver', 'report', 'stop']
 
     //scenario, 同一情境: 首輪輪詢成功→綁定→同步一次(取函數清單、時間戳、select)→停止; hasOpt為false時不給onTrace鍵(run預設會給其記錄器, 故以顯式undefined取代)
@@ -113,7 +115,7 @@ describe('unit-trace-client', function() {
             assert.strict.equal(Object.values(e).every((v) => v === null || (typeof v !== 'object' && typeof v !== 'function')), true, `${JSON.stringify(e)}: 欄位皆為原始值`)
         }
 
-        //原樣轉交: 事件種類皆屬w-serv-broadcast前端, 不含w-sync-webdata之事件
+        //原樣交還: 事件種類皆屬w-serv-broadcast前端, 不含w-sync-webdata之事件
         assert.strict.deepEqual(evs.map((e) => e.type).filter((t) => !typesBroadcast.includes(t)), [], '事件種類皆屬w-serv-broadcast前端')
 
         //首輪輪詢: start → tick → request → result → emit(openOnce) → deliver(openOnce)
@@ -141,8 +143,93 @@ describe('unit-trace-client', function() {
         assert.strict.equal(log.rawErrors.length, 0)
     })
 
-    //report: 使用端之監聽器拋錯, w-serv-broadcast改以error事件通報(本套件原樣轉交其report事件)
-    it('使用端之監聽器拋錯時: 前端仍以error事件通報, report事件原樣轉交', async function() {
+    //恢復之觸發(輪詢成功)由onTrace得知: 使用端之回調先被呼叫, 其內容不影響恢復
+    let LIST = '[sys:getFuncList]'
+    for (let [name, onTrace] of [
+        ['未傳', undefined],
+        ['拋錯', () => {
+            throw new Error('onTrace boom')
+        }],
+        ['回傳rejection', () => Promise.reject(new Error('onTrace reject'))],
+    ]) {
+        it(`使用端之onTrace${name}: 未得到回覆之函數清單仍於下一次輪詢成功再取, 無未處理之rejection`, async function() {
+            this.timeout(60000)
+            let fail = { [LIST]: 'link-down' }
+            let { cl, sent } = linkCtl({ fail })
+            let log = run(cl, { ...extraHooks(), onTrace })
+            let { un } = await withUnhandled(async () => {
+                await log.tr.wait({ type: 'error' })
+                delete fail[LIST]
+                await log.tr.wait({ type: 'hook', name: 'getAfterUpdateTableTags' })
+            })
+            log.cl.clearBroadcast()
+            log.cl.clearSync()
+            assert.strict.deepEqual([un, log.rawErrors, sent.filter((v) => v === LIST).length, log.recv.length], [[], ['link-down'], 2, 1])
+        })
+    }
+
+    it('第2輪輪詢成功時: 使用端之onTrace先於本套件之重取收到result; 於其內停止者不再重取', async function() {
+        this.timeout(60000)
+        for (let isStop of [false, true]) {
+            let { cl, sent } = linkCtl({ fail: { [LIST]: 'link-down' } })
+            let nToken = null //收到第2輪之result當下, 本套件已為重取呼叫getToken之次數
+            let tr = genTracer()
+            let log = run(cl, {
+                ...extraHooks(),
+                onTrace: (e) => {
+                    if (e.type === 'result' && e.n === 2) {
+                        nToken = log.nToken
+                        if (isStop) {
+                            log.cl.clearBroadcast()
+                        }
+                    }
+                    tr.onTrace(e)
+                },
+            })
+            await tr.wait({ type: 'result', n: 2, ok: true })
+            await drain()
+            log.cl.clearBroadcast()
+            log.cl.clearSync()
+            assert.strict.deepEqual([nToken, log.nToken, sent.filter((v) => v === LIST).length], isStop ? [1, 1, 1] : [1, 2, 2])
+        }
+    })
+
+    //本套件所依賴者: 以真w-serv-broadcast前端釘住result事件之型別與欄位, 上游改變時於此轉紅
+    it('w-serv-broadcast前端之result事件: 成功者為{ type, n, ok: true, reason, msgs }且先於同一回覆之其他事件, 失敗者ok為false; 持續成功者只發出一次open', async function() {
+        this.timeout(60000)
+        let replies = [
+            () => Promise.resolve([]),
+            () => Promise.resolve([{ mode: 'mark', data: { mark: 'm1', missed: true } }, { mode: 'broadcast', data: 'x' }]),
+            () => Promise.resolve('invalid'),
+            () => Promise.reject(new Error('poll-down')),
+            () => Promise.resolve([]),
+        ]
+        let n = 0
+        let cl = evem()
+        cl.execute = () => replies[Math.min(n++, replies.length - 1)]()
+        let tr = genTracer()
+        cl = new WServBroadcastClient(cl, { timePolling: 20, onTrace: tr.onTrace })
+        cl.on('error', () => {})
+        cleans.push(() => {
+            cl.clearBroadcast()
+        })
+        await tr.wait({ type: 'result', n: 6 })
+        cl.clearBroadcast()
+        let rs = tr.of({ type: 'result' }).slice(0, 5).map((e) => ({ ...e }))
+        assert.strict.deepEqual(rs, [
+            { type: 'result', n: 1, ok: true, reason: 'ok', msgs: 0 },
+            { type: 'result', n: 2, ok: true, reason: 'ok', msgs: 1 },
+            { type: 'result', n: 3, ok: false, reason: 'invalid' },
+            { type: 'result', n: 4, ok: false, reason: 'error' },
+            { type: 'result', n: 5, ok: true, reason: 'ok', msgs: 0 },
+        ])
+        let seq = tr.of((e) => e.type === 'result' || (e.type === 'emit' && e.name !== 'error')).map((e) => (e.type === 'result' ? `result${e.n}` : e.name))
+        assert.strict.deepEqual(seq.slice(0, 9), ['result1', 'openOnce', 'open', 'result2', 'missed', 'broadcast', 'result3', 'result4', 'result5'])
+        assert.strict.deepEqual(seq.slice(9), ['open', 'result6']) //第2輪仍成功者不發出open, 失敗後再成功才發出
+    })
+
+    //report: 使用端之監聽器拋錯, w-serv-broadcast改以error事件通報(本套件原樣交還其report事件)
+    it('使用端之監聽器拋錯時: 前端仍以error事件通報, report事件原樣交還', async function() {
         this.timeout(60000)
         let tr = genTracer()
         let { cl } = linkCtl()

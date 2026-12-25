@@ -639,7 +639,7 @@ describe('unit-sysFuncs', function() {
             }), 20000).then((r) => {
                 assert.strict.deepEqual(r, { left: true }, '逾時後發出clientLeave')
             })
-            //離線後之首次他身分輪詢即以getClients()判定離線而解除綁定, 不需等待
+            //離線後之首次他身分輪詢即以hasClient判定離線而解除綁定, 不需等待
             assert.strict.deepEqual(await poll(inst, 'cl', 'tokU2'), { ok: true, v: [] }, '逾時後另一身分可綁定')
         })
 
@@ -649,7 +649,7 @@ describe('unit-sysFuncs', function() {
             let gate = genPollingGate({
                 getUserIdByToken: async () => uid.v,
                 isPublic: false,
-                getClients: () => [{ key: 'c2', data: { clientId: 'c2' } }], //c1已離線, c2仍在線
+                hasClient: (clientId) => clientId === 'c2', //c1已離線, c2仍在線
             })
             let inp = (clientId) => {
                 return { clientId, __sysToken__: 't' }

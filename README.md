@@ -29,7 +29,7 @@ An operator for data control and synchronization between nodejs and browser.
 | 名稱 | 參數 | 說明 |
 | --- | --- | --- |
 | WServWebdataServer | instWConverServer, [opt], [opt.debug], [opt.useDbOrm], [opt.kpOrm], [opt.operOrm], [opt.tableNamesExec], [opt.tableNamesSync], [opt.methodsExec], [opt.authorizeExec], [opt.getUserIdByToken], [opt.checkTimeoutMs], [opt.maxClients], [opt.sysFuncsPublic], [opt.kpFunExt], [opt.fpTableTags], [opt.genTag], [opt.logDetail], [opt.funLog], [opt.onTrace] | 伺服器端之資料控制與同步器 |
-| WServWebdataClient | instWConverClient, [opt], [opt.debug], [opt.getToken], opt.getServerMethods, opt.recvData, [opt.getRefreshState], [opt.getRefreshTable], [opt.getBeforeUpdateTableTags], [opt.getAfterUpdateTableTags], [opt.logDetail], [opt.funLog], [opt.onTrace] | 瀏覽器端之資料控制與同步器 |
+| WServWebdataClient | instWConverClient, [opt], [opt.debug], [opt.getToken], [opt.tokenTimeoutMs], opt.getServerMethods, opt.recvData, [opt.getRefreshState], [opt.getRefreshTable], [opt.getBeforeUpdateTableTags], [opt.getAfterUpdateTableTags], [opt.logDetail], [opt.funLog], [opt.onTrace] | 瀏覽器端之資料控制與同步器 |
 | checkFind | find, [opt], [opt.requireKey] | 檢核資料通道前端所送之find(表操作select、delAll之查詢條件)是否在白名單內 |
 
 <!-- wpt:api:end -->
@@ -60,7 +60,7 @@ An operator for data control and synchronization between nodejs and browser.
 * **未給 `getUserIdByToken`**(含拼錯鍵名)者照舊放行，但於建構完成後以 `console.warn` 提示一次(有給 `opt.funLog` 者只交給它)：`[w-serv-webdata] no verification is set, anyone who can connect can use this service; set opt.getUserIdByToken to require it`。
 * **`kpFunExt` 之函數不經任何授權檢查**：空身分時照常執行(第 1 參數 `userId` 為空字串)，須於函數內自行檢查。
 * **上限**：同時在線之前端數至多 `opt.maxClients`(正整數，預設 10000)，已滿時新前端之輪詢以 `[sys:polling] too many clients` 拒絕而不反查，已在線者不受影響；token 至多 16384 字，超過者不反查即拒絕(`invalid token`)。同時在途之反查筆數不受此限，由部署方以通訊層之限流控制。
-* **前端之 `opt.getToken` 沒有時限**：其 Promise 永不結束時，該前端不再輪詢、該次呼叫沒有回覆，且沒有任何通知，須由使用端自行加時限。
+* **前端之 `opt.getToken` 有時限 `opt.tokenTimeoutMs`**(正整數，單位毫秒，預設 10000)：回傳之 `Promise` 逾時者，該輪輪詢不送出而發出 error 事件 `{ msg: '[sys:polling] error', err }`，該次函數呼叫不送出而被拒絕，`err` 與拒絕值皆為訊息 `getToken timeout` 之 `Error`；下一輪輪詢與其後之呼叫重新呼叫 `getToken`。只限取得 token，不限函數執行之時間。
 
 ## Data channel: system functions
 資料通道有三個系統函數，依作用分類(只回公開資訊者可公開；會回資料或改變狀態者須身分)：
@@ -91,6 +91,51 @@ new WServWebdataServer(inst, {
     // ...
 })
 ```
+
+## Adding tables at run time
+伺服端可於執行中加入資料表，在線之前端毋須重新載入即可呼叫其表操作並收到同步資料(`useDbOrm: true` 時適用)：
+
+```alias
+// 伺服端：kpOrm 為建構時所給之同一物件，先放入新表之實體再呼叫
+kpOrm.tabC = new WOrm({ url: './db.json', db: 'demo', cl: 'tabC' })
+srv.addTables({
+    tableNamesExec: ['tabC'],
+    tableNamesSync: ['tabC'],
+})
+
+// 前端：getServerMethods 所給之物件即時補上 fapi.tabC.select 等函數；需要得知者監聽 addServerMethods
+cli.on('addServerMethods', ({ names }) => {
+    console.log(names) // [ 'tabC.select', 'tabC.insert', 'tabC.save', 'tabC.del' ]
+})
+```
+
+伺服端 `addTables({ tableNamesExec, tableNamesSync })`，掛於 `WServWebdataServer` 回傳之物件，同步函數，無回傳值：
+* 兩鍵之意義、檢查規則與錯誤訊息同建構時之同名選項；方法清單 `methodsExec` 與授權 `authorizeExec` 沿用建構時之設定，不得另給。`authorizeExec` 採預設拒絕，須認得新表名才會放行。
+* **全部通過才生效**：檢查、`genTag` 或掛監聽任一失敗即拋錯，函數清單、時間戳、時間戳檔與監聽皆與呼叫前相同。既有各表之時間戳不因加入新表而改變。
+* 已加入者略過；原只有表操作之表可於其後加入同步；建構時沒有同步表者亦可其後加入。沒有任何新增者不作用。不提供移除資料表。
+* 下列情形拋出固定訊息：`useDbOrm` 不為 `true`(`can not add tables when opt.useDbOrm is not true`)、`clearBroadcast` 或 `clearSync` 任一已被呼叫(`can not add tables after clearBroadcast or clearSync`)、於 `genTag` 或資料表實體之 `on` 內再次呼叫(`can not add tables while another addTables is in progress`)。
+* 只及於本行程：重新啟動時，須由使用端於建構時將先前加入者一併給予。
+* 以 `w-serv-hapi` 建立伺服器者，通訊物件由其 `getInstWConverServer()` 取得：`(await ev.getInstWConverServer()).addTables({ … })`。
+
+前端如何得知：
+* 伺服端生效後對全部在線者廣播恰一則 `{ mode: 'syncFuncs' }`，**不含表名**(收到廣播者未必有權得知)。前端收到後重新取得函數清單，把新增之函數補綁於 `getServerMethods` 所給之**同一物件**，發出事件 `addServerMethods`(`{ names }`，新增之函數名陣列；沒有新增者不發出)，再取時間戳並同步。
+* **`getServerMethods` 仍恰呼叫一次**，故使用端須保留該物件本身；以展開(`{ ...fapi }`)等方式複製者不會得到新函數。
+* 只補綁尚無成員之位置：使用端已替換或刪除之函數不動；新函數名與既有成員衝突者略過，發出 error 事件 `{ msg: 'can not bind server method', err, name }`(同名只通知一次)。伺服端已無之函數不移除，呼叫時由伺服端拒絕。
+* **廣播可能遺失時走同一流程**：伺服端重新啟動、前端離線過久、輪詢之回覆於途中遺失時(w-serv-broadcast 前端之 `missed` 事件)，前端自行補取函數清單與時間戳，不待其後之寫入。
+* **未得到伺服端之回覆者自動再取**(含首次取得)：函數清單、時間戳或同步表之資料因傳輸失敗、取得 token 失敗或逾時而未取得者，發出 error 事件，於下一次**輪詢成功**、再次連線、`missed` 或收到廣播時重新取得函數清單與時間戳，未取得之表隨之重新取資料。伺服端已執行而其結果無法傳回者(例如結果無法序列化)亦屬未得到回覆。伺服端已回覆而拒絕者(例如 `permission denied`)發出 error 事件，不因此再做。
+* **重取時不重抓未失敗之表**：就同一時間戳取資料仍在途，或伺服端已回覆而拒絕者，該次略過，至該請求未得到回覆而結束時才再取。惟 `missed` 或加入資料表發生時已送出者，可能出自原伺服端或原權限，於其後之重取交付時仍未取得者，一律重新取資料(其間已取得者不再取)；其後才送出者(例如取時間戳期間由廣播所起)照常略過。下載期間收到一般之時間戳廣播者不在此限：仍在途之表亦重新取資料。
+* **連續未完成者逐輪拉長間隔**：首次失敗後於下一次輪詢成功(約每 2 秒一輪)即再做；同一批未完成者連續重取 n 輪仍未完成者，隔 `min(2^(n-1), 32)` 次成功之輪詢才再做，即依序隔 1、2、4、8、16、32 次，其後皆為 32 次(約 64 秒)。間隔大於 1 次時，不因收到廣播而提前。全部完成、出現新的未完成項目、再次連線、`missed` 或加入資料表時重新計算。
+* **不在自動再取之列者**：
+  - 使用端自行呼叫之函數。
+  - 使用端以未保留 `this` 之函數(例如箭頭函數)替換 `select` 之表(要保留者以 `function (...args) { return select.apply(this, args) }` 包裝)：其失敗不引起重取，待下一次收到時間戳之廣播(任一同步表變更)時才重新取資料；因其他原因重取時一併重新取資料。
+  - `[sys:getTableTags]` 被伺服端拒絕(無權取得時間戳)之前端之同步表資料：未得到回覆者照常引起重取，即重新取得函數清單與時間戳而再得一則 `permission denied`，但得不到時間戳而不會取得該表，該表待下一次收到時間戳之廣播時才重新取資料。
+* 一次只有一個重取在途。其中某一請求懸置(連線不斷亦無回覆)時，至該請求結束前不另做，待重取所得之更新隨之延後(已認得之表仍依廣播同步)；每次嘗試之上限為通訊物件之逾時(`WConverhpClient` 之 `opt.timeout`，預設 5 分鐘)，其後另依其重試次數。同步表取資料之請求懸置者亦同，惟收到時間戳之廣播或 `missed` 時照常重新取資料。
+
+**保留之 `mode`**：廣播內容之 `mode` 為 `syncFuncs` 與 `syncKpTable` 者供本套件自用，使用端自行 `broadcast()` 時不可使用。
+
+各版混用：
+* 新前端連舊伺服端、舊前端連新伺服端皆照常運作。
+* 不認得 `syncFuncs` 之舊前端，既有各表不受影響；對其後加入之**同步**表，每次同步發出一則 error 事件(該前端沒有該表之表操作)，至重新載入為止。只加入表操作而不同步者，舊前端於重新載入後才能呼叫，期間沒有 error。
 
 ## Diagnostic output
 本套件自身之診斷輸出與遮罩**一律由 wsemi 之共用模組提供**(`getDiag`、`maskDiagText`、`maskDiagCopy`、`maskDiagErr`、`getDiagSecrets`、`getDiagBriefErr`；用法與規則以 wsemi 各函數之 JSDoc 與其規則帳本 R-DIAG-01 為準，跨套件規格為〈診斷輸出與遮罩〉)，本套件只宣告秘密來源(`opt.getToken` 所得之 token)與 `safe` 鍵(`hook`、`fn`、`reason`，見 `src/genDiag.mjs`)，**預設只輸出固定標籤與不含資料值、使用者 id、token 及錯誤原文之摘要**。目前共三處：
@@ -156,10 +201,10 @@ new WServWebdataClient(inst, {
 
 ## Observation callback (onTrace)
 前端 `WServWebdataClient` 與伺服端 `WServWebdataServer` 皆有選用之觀察回調 `opt.onTrace`(函數，格式 `(e) => {}`，預設無)，供測試與診斷以**事件**(而非等待毫秒)同步：
-* 本套件自身無計時器，`onTrace` **原樣轉交**所包之 w-serv-broadcast(前端、伺服端各一，1.1.14 起)，事件**不增不減**，欄位與時機以其 JSDoc 為準；**不轉交** w-sync-webdata 之 `onTrace`。
+* 本套件自身只有前端取得 token 之時限計時器(不另發觀察事件)，`onTrace` 收到者為所包之 w-serv-broadcast(前端、伺服端各一，1.1.14 起)之事件，**不增不減**，欄位與時機以其 JSDoc 為準；**不含** w-sync-webdata 之 `onTrace`。前端本身亦以其中之 `result` 得知輪詢成功而再取未取得者(見〈Adding tables at run time〉)，先呼叫 `onTrace` 再判斷。
 * 前端事件：`start`(輪詢計時器建立)、`tick`(計時器每次觸發)、`request`(發出第 n 輪輪詢)、`result`(第 n 輪結果)、`stop`(`clearBroadcast` 首次呼叫完成)，另有兩端共用之 `emit`(事件已排定於 1ms 後派發)、`deliver`(事件已派發而監聽器皆已呼叫完)、`report`(改以 error 事件或 `console.error` 通報)。
 * 伺服端事件：`alive`(在線偵測之 `enter`／`leave`／`tick`／`stop`，種類欄位為 `evType`)、`prune`(修剪佇列)、`stop`，另有兩端共用之 `emit`、`deliver`、`report`。
-* 語意：回調同步呼叫、不帶接收者；`e` 為凍結之 `{ type, ... }` 物件、欄位皆為原始值；回調拋錯與回傳之 rejection 一律忽略，不影響本套件；未給或非函數時不組事件物件，行為、時序與效能同未提供。停止後除停止當下已在進行之那次派發外不再通知。
+* 語意：回調同步呼叫、不帶接收者；`e` 為凍結之 `{ type, ... }` 物件、欄位皆為原始值；回調拋錯與回傳之 rejection 一律忽略，不影響本套件；未給或非函數時忽略。停止後除停止當下已在進行之那次派發外不再通知。
 * 經資料通道之 `execute` 所發出的 `error` 事件(拒絕表操作、系統函數等)為同步派發，不經 `emit`／`deliver`；輪詢被拒絕(`verifyPolling`)之 `error` 事件經 `emit`／`deliver`。
 
 ```alias
@@ -825,6 +870,18 @@ let cli = new WServWebdataClient(new WConverhpClient({ url: 'http://localhost:80
 * **鍵名含 `cookie` 之值一律遮罩為 `***`**(診斷輸出與對外之錯誤值)。
 * **伺服端未通過驗證之 token 不列入共用遮罩清單**(原為收到者一律列入)。不須配合。
 
+執行中加入資料表、廣播遺失後之補取，與取得 token 之時限(晚於 1.1.103)：
+* **前端 `getToken` 有時限**(`opt.tokenTimeoutMs`，預設 10 秒，原無時限)：逾時者該輪輪詢失敗並發出 error 事件，該次函數呼叫以訊息 `getToken timeout` 之 `Error` 拒絕，下一輪重新呼叫。須配合：`getToken` 回傳之 `Promise` 需逾 10 秒者(例如等候使用者登入)調大該值，或於 token 備妥後才建構前端。
+* **廣播可能遺失時，前端自行重新取得函數清單與時間戳**(原須待該表下一次寫入才更新)：伺服端重新啟動、前端離線過久、輪詢之回覆於途中遺失後，伺服端多收到 `[sys:getFuncList]` 與 `[sys:getTableTags]` 各一次；該前端另有未取得而待再取者，至多再多取一次(同一則輪詢回覆既為再次連線又告知廣播可能遺失時，各取兩次)。須配合：`[sys:getTableTags]` 對該前端為拒絕者(未登入，或嚴格設定而無身分)每次多得一則 `permission denied`；以呼叫次數或 error 則數為判斷者改寫。
+* **首次取得函數清單或時間戳未得到伺服端之回覆者自動再取**(原不再取：前者須重新載入，後者待任一同步表下一次寫入)：於下一次輪詢成功、再次連線、`missed` 或收到廣播時再做，連續未完成者逐輪拉長間隔(至多隔 32 次輪詢，約 64 秒，見〈Adding tables at run time〉)。`getServerMethods` 於成功時才呼叫，仍恰一次。須配合：以該 error 事件判定為無法連線而自行重建前端者，可改為等待：首次失敗後於下一次輪詢成功(約每 2 秒一輪)即再取，惟該請求懸置而無回覆時，至通訊物件逾時後才再取。
+* **同步表取資料未得到伺服端之回覆者自動再取**(原須待再收到該表之同一時間戳，即至任一同步表下一次寫入)：時機與間隔同上，伺服端多收到 `[sys:getFuncList]`、`[sys:getTableTags]` 與未取得之表之 `select`，同一時間戳仍在途之其他表不重送；首次取得時間戳期間已由廣播取資料而仍在途，或伺服端已拒絕之表，亦不因時間戳之回覆重送(原重送一次)；持續未得到回覆者每次再取仍各發一則 error 事件。伺服端已回覆而拒絕者不因此再取。使用端以未保留 `this` 之函數替換 `select` 之表不在自動再取之列，維持原行為。無權取得時間戳之前端亦不會因此取得該表(仍待任一同步表下一次寫入)，惟有表未得到回覆者，其後伺服端多收到 `[sys:getFuncList]` 與 `[sys:getTableTags]` 各一次，該前端多得一則 `permission denied`。須配合：以呼叫次數或 error 則數為判斷者改寫。
+* **`getServerMethods` 所給之物件可能於其後增加函數**(伺服端 `addTables`，或重新啟動後函數較多)，並發出新事件 `addServerMethods`，見〈Adding tables at run time〉。須配合：複製該物件者改為保留原物件。
+* **新增之 error 事件**：`{ msg: 'can not bind server method', err, name }`(新函數名與使用端自行加於該物件之成員衝突)。
+* **`mode` 為 `syncFuncs` 之廣播保留為本套件自用**。須配合：自行廣播此值者改名。
+
+由下層 w-serv-broadcast 1.1.91 帶入(晚於 1.1.103)：
+* **輪詢之輸入多一鍵 `mark`**(判斷廣播是否遺失之記號)，回覆可能含 `mode` 為 `mark` 之一則，不以 `broadcast` 事件發出。須配合：自寫通訊物件或測試替身而逐鍵比對輪詢輸入者改寫。
+
 由下層 w-serv-broadcast 1.1.90 帶入：
 * **同時在線之前端數預設至多 10000**(原無上限)。須配合：超過者以 `opt.maxClients` 調大。
 * **`clientId` 限 1 至 128 字**：前端於通訊物件自訂之 `clientId` 超過者改用隨機值。須配合：自訂較長識別碼者縮短。
@@ -859,7 +916,7 @@ let cli = new WServWebdataClient(new WConverhpClient({ url: 'http://localhost:80
 * **相依 w-serv-broadcast 升為 `^1.1.11`**：輪詢由其 `verifyPolling` 與前端 `getToken` 鉤子驗證，資料通道對運作中之輪詢只略過；`execute` 監聽器仍為廣播與資料通道各 1 個。
 * **`getUserIdByToken` 即驗證身分之步驟**：須完整驗證(token 有效、本系統使用者存在且啟用、部署方授權)，不可只解碼或只查 id；拒絕以 reject 表達。
 * **輪詢之 `clientId` 歸屬**：不同身分輪詢同一 `clientId` 被拒絕；前端登出再以他人登入時，若 `clientId` 未變(通訊物件上自訂 `clientId` 或未重建前端)，輪詢被拒絕至舊綁定解除(通常約 10～12 秒，其間另有其他前端進出時約 13 秒，反查很慢而前端曾短暫離線者可能更久)，重建前端(新 `clientId`)則無此延遲。
-* **相依 w-serv-broadcast 升為 `^1.1.84`：前端建構後立即輪詢一次**(於建構子回傳後之計時器階段發出，其後照約 2 秒之週期)，`openOnce`、取函數清單與資料同步早約一個週期；**監聽須於 `new` 之後同步掛上**。首輪即呼叫 `getToken`，故**建構時 token 須已可取得**(例如登入後才建構，或使用 w-serv-hapi 之 `useWaitToken: true`)，或 `getToken` 回傳於 token 備妥時才 resolve 之 `Promise`(首輪即等候其結果，期間不另發輪詢；永不 resolve 者不會連線)，否則首輪帶空字串：伺服端拒絕空身分者(嚴格設定，或 `getUserIdByToken` 對空字串 reject)拒絕該輪並發出一則 `[sys:polling] error`，下一輪起帶 token 即放行；伺服端公開輪詢且 `getUserIdByToken` 對空字串得空字串、對有效 token 得非空 userId 者，首輪匿名放行，下一輪帶 token 即放行並改綁為該身分，其間之廣播照常取得；`getUserIdByToken` 恆回空字串者(如 w-web-sso)不受影響。
+* **相依 w-serv-broadcast 升為 `^1.1.84`：前端建構後立即輪詢一次**(於建構子回傳後之計時器階段發出，其後照約 2 秒之週期)，`openOnce`、取函數清單與資料同步早約一個週期；**監聽須於 `new` 之後同步掛上**。首輪即呼叫 `getToken`，故**建構時 token 須已可取得**(例如登入後才建構，或使用 w-serv-hapi 之 `useWaitToken: true`)，或 `getToken` 回傳於 token 備妥時才 resolve 之 `Promise`(首輪即等候其結果，期間不另發輪詢；等候逾 `opt.tokenTimeoutMs` 者該輪失敗，下一輪重新呼叫)，否則首輪帶空字串：伺服端拒絕空身分者(嚴格設定，或 `getUserIdByToken` 對空字串 reject)拒絕該輪並發出一則 `[sys:polling] error`，下一輪起帶 token 即放行；伺服端公開輪詢且 `getUserIdByToken` 對空字串得空字串、對有效 token 得非空 userId 者，首輪匿名放行，下一輪帶 token 即放行並改綁為該身分，其間之廣播照常取得；`getUserIdByToken` 恆回空字串者(如 w-web-sso)不受影響。
 * 未變：表操作與 `kpFunExt` 之空 userId 語意(交 `authorizeExec` 或函數自行把關)。
 
 ## Documentation

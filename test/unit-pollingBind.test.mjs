@@ -456,17 +456,17 @@ describe('unit-pollingBind', function() {
 
     })
 
-    describe('關卡單元(注入getClients, 假Date)', function() {
+    describe('關卡單元(注入hasClient, 假Date)', function() {
 
-        //mkGate, 建立關卡: online為在線之clientId, n為getClients之呼叫次數, p(clientId, userId)輪詢(token即userId)並得是否放行; 被拒者之回傳值須恰為歸屬不符之描述
+        //mkGate, 建立關卡: online為在線之clientId, n為hasClient之呼叫次數(一次判定只逐一查詢滿10秒之綁定, 故等於各次判定所查之筆數和), p(clientId, userId)輪詢(token即userId)並得是否放行; 被拒者之回傳值須恰為歸屬不符之描述
         let mkGate = (opt = {}) => {
             let g = { online: new Set(), n: 0 }
             g.gate = genPollingGate({
                 getUserIdByToken: async (token) => token,
                 isPublic: false,
-                getClients: () => {
+                hasClient: (clientId) => {
                     g.n++
-                    return [...g.online].map((key) => ({ key, data: { clientId: key } }))
+                    return g.online.has(clientId)
                 },
                 ...opt,
             })
@@ -548,17 +548,17 @@ describe('unit-pollingBind', function() {
                 g.online.add('c1')
                 g.n = 0
                 tick(10000)
-                assert.deepEqual([await g.p('c2', 'u2'), g.n], [true, 1])
+                assert.deepEqual([await g.p('c2', 'u2'), g.n], [true, 2]) //c1、c2皆滿10秒, 各查1筆
                 g.online.delete('c1')
                 tick(999)
-                assert.deepEqual([await g.p('c1', 'u2'), g.n], [false, 1])
+                assert.deepEqual([await g.p('c1', 'u2'), g.n], [false, 2])
                 tick(1)
-                assert.deepEqual([await g.p('c1', 'u2'), g.n], [true, 2])
+                assert.deepEqual([await g.p('c1', 'u2'), g.n], [true, 3]) //c2已改綁而未滿10秒, 不查
             })
         })
 
         for (let isOnline of [false, true]) {
-            it(`300個clientId每毫秒放行一個而各於恰滿10秒時由他身分輪詢(${isOnline ? '皆仍在線' : '皆已離線'}): getClients恰1次; 距該次判定滿1000毫秒後再判定亦恰1次`, async function() {
+            it(`300個clientId每毫秒放行一個而各於恰滿10秒時由他身分輪詢(${isOnline ? '皆仍在線' : '皆已離線'}): 恰判定1次而只查當時滿10秒之1筆; 距該次判定滿1000毫秒後再判定亦恰1次, 滿10秒者各查1筆`, async function() {
                 await withDate(async (tick) => {
                     let g = mkGate()
                     for (let i = 0; i < 300; i++) {
@@ -582,7 +582,7 @@ describe('unit-pollingBind', function() {
                     for (let i = 0; i < 300; i++) {
                         nPass += await g.p(`c${i}`, 'u2') ? 1 : 0
                     }
-                    assert.deepEqual([g.n, nPass], [1, isOnline ? 0 : 300])
+                    assert.deepEqual([g.n, nPass], isOnline ? [300, 0] : [299, 300]) //已離線者之第1個已於前次改綁而未滿10秒
                 })
             })
         }
@@ -756,7 +756,7 @@ describe('unit-pollingBind', function() {
                         assert.equal(await g.p('c', 'u1'), true)
                     }
                     assert.deepEqual([await g.p('c', ''), await g.p('c', 'u2'), await g.p('c', 'u1')], [false, false, true])
-                    assert.equal(g.n, 1) //只有首次綁定時之清理, 改綁與拒絕皆不判定在線
+                    assert.equal(g.n, 0) //改綁與拒絕皆不查詢在線, 首次綁定時之清理亦無滿10秒者可查
                 })
             })
         }

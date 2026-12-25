@@ -11,14 +11,14 @@ import { genOwnMask } from './genDiag.mjs'
 const MS_ALIVE = 10000
 
 
-//MS_SETTLE, 兩次在線判定之最短間隔: getClients()為深複製, 成本與在線數成正比, 不節流則遠端可使每次輪詢各付一次
+//MS_SETTLE, 兩次在線判定之最短間隔: 一次判定逐一查詢全部滿10秒之綁定, 成本與綁定數成正比, 不節流則遠端可使每次輪詢各付一次
 const MS_SETTLE = 1000
 
 
 /**
  * 產生輪詢([sys:polling])之身分關卡, 供注入w-serv-broadcast之opt.verifyPolling, 使輪詢與其他函數一樣先驗證身分
  *
- * 輪詢之輸入為{ clientId, __sysToken__ }(前端opt.getToken之值放於固定鍵__sysToken__), 不是資料通道之{ __sysInputArgs__, __sysToken__ }, 由w-serv-broadcast於資料通道之前處理,
+ * 輪詢之輸入為{ clientId, mark, __sysToken__ }(前端opt.getToken之值放於固定鍵__sysToken__; mark由w-serv-broadcast自用, 本關卡不讀), 不是資料通道之{ __sysInputArgs__, __sysToken__ }, 由w-serv-broadcast於資料通道之前處理,
  * 故身分關卡不在資料通道(Exec)的execFun內, 而經鉤子注入; execFun對[sys:polling]只略過(不回應), 見Exec
  *
  * 關卡依序: ①帶token鍵者以getUserIdByToken(token)反查userId(即驗證身分之步驟), 每輪恰1次, 拋錯、reject或逾時一律拒絕(含公開者), token超過長度上限者不反查即拒, 結果為undefined、null以外之非字串者拒絕; 未帶token鍵者(舊版前端元件)未出示token, 以空身分處理而不反查;
@@ -30,7 +30,7 @@ const MS_SETTLE = 1000
  * 較早進入而反查較慢之有身分輪詢, 完成時該clientId可能已由後來之匿名者使用中, 故拒絕; 進入時綁定已建立而匿名者持續輪詢者, 其間之刷新不影響該有身分輪詢於反查完成時放行.
  * 代價為知道匿名前端之clientId而持有有效身分者可接手該clientId, 原前端須重建(新clientId); 有身分者之綁定不可由他身分或匿名改綁
  *
- * 綁定之生命週期: 只記{ userId, t, n }, t為該clientId最後一次被本關卡放行之時刻, n為綁定之序號(與各輪詢進入關卡時所取者同一遞增數列, 供判定改綁者是否較晚進入, 更新之時機見〈匿名改綁〉). 他身分來輪詢時, 距t未滿10秒者拒絕, 滿10秒者以getClients()判定, 不在線者才解除而改由他身分綁定, 仍在線者拒絕且不改t; 一次判定處理全部滿10秒之綁定, 兩次判定至少相隔1秒, 未滿者不判定而拒絕.
+ * 綁定之生命週期: 只記{ userId, t, n }, t為該clientId最後一次被本關卡放行之時刻, n為綁定之序號(與各輪詢進入關卡時所取者同一遞增數列, 供判定改綁者是否較晚進入, 更新之時機見〈匿名改綁〉). 他身分來輪詢時, 距t未滿10秒者拒絕, 滿10秒者以hasClient(clientId)判定, 不在線者才解除而改由他身分綁定, 仍在線者拒絕且不改t; 一次判定處理全部滿10秒之綁定, 兩次判定至少相隔1秒, 未滿者不判定而拒絕.
  * 不靠clientLeave事件解除: 收到時該clientId可能已由原身分重新進入, 且使用端先註冊之監聽拋錯時本套件收不到. 10秒不可改短: 放行到w-serv-broadcast記為在線之間有數個微任務, 短於此者兩個身分會同時被放行
  * 建立新綁定時每10秒至多清理一次殘留之綁定, 不另設計時器; 停止(stop)時全部解除並不再綁定; 被拒絕之輪詢不建立、不刷新綁定
  *
@@ -38,12 +38,12 @@ const MS_SETTLE = 1000
  * @param {Function} opt.getUserIdByToken 輸入以token反查userId之函數(sync或async皆可), 回傳undefined、null視為空字串, 回傳其他非字串、拋錯、reject或逾時皆拒絕
  * @param {Boolean} opt.isPublic 輸入是否公開[sys:polling](即sysFuncsPublic含之), 公開時反查得空字串(或未帶token)亦放行
  * @param {Integer} [opt.checkTimeoutMs=10000] 輸入反查之時限毫秒數, 預設10000
- * @param {Function} [opt.getClients=()=>[]] 輸入取得在線清單之函數, 回傳[{ key: <clientId> }], 預設()=>[]
+ * @param {Function} [opt.hasClient=()=>false] 輸入查詢clientId是否在線之函數, 須同步回傳布林值(w-serv-broadcast伺服端之hasClient, 只查一筆而不複製在線清單), 預設()=>false
  * @param {Object} [opt.diag=null] 輸入診斷輸出實例(見genDiag), 反查之拒絕值先經diag.err遮罩、再遮本次輪詢之token後拋出, 預設null(原樣拋出)
  * @param {Object} [opt.book=null] 輸入token紀錄(見genTokenBook), 反查得非空身分之token才記錄, 供共用之遮罩, 預設null
  * @returns {Object} 回傳物件: verifyPolling(輪詢驗證鉤子, 嚴格true為放行, 拒絕時回傳描述字串供w-serv-broadcast發出error事件, 前端只見其固定訊息)、stop(停止: 解除全部綁定並結束在途之反查)、isStopped(是否已停止)
  */
-function genPollingGate({ getUserIdByToken, isPublic, checkTimeoutMs = 10000, getClients = () => [], diag = null, book = null }) {
+function genPollingGate({ getUserIdByToken, isPublic, checkTimeoutMs = 10000, hasClient = () => false, diag = null, book = null }) {
 
     //bindings, clientId → { userId, t, n }(公開時匿名者之userId為空字串); 用Map: clientId為前端可控之字串, 一般物件時__proto__等名稱會有特殊語意
     let bindings = new Map()
@@ -71,12 +71,11 @@ function genPollingGate({ getUserIdByToken, isPublic, checkTimeoutMs = 10000, ge
         return b.userId === userId || (b.userId === '' && n > b.n)
     }
 
-    //settle, 以一次getClients()解除全部滿10秒而不在線之綁定, 仍在線者不動
+    //settle, 逐筆查詢而解除全部滿10秒且不在線之綁定, 仍在線者不動; 只查滿10秒者, 全程同步, 其間在線清單不變
     let settle = (now) => {
         tSettle = now
-        let ids = new Set(getClients().map((v) => v.key))
         for (let [clientId, b] of bindings) {
-            if (isDue(b, now) && !ids.has(clientId)) {
+            if (isDue(b, now) && !hasClient(clientId)) {
                 bindings.delete(clientId)
             }
         }

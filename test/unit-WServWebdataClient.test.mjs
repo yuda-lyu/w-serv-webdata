@@ -646,7 +646,7 @@ describe('unit-WServWebdataClient', function() {
 
     describe('輪詢帶token', function() {
 
-        //R17: 前端把getToken交w-serv-broadcast前端(1.1.11起opt.getToken), 輪詢輸入為{ clientId, __sysToken__ }(非資料通道之協定), 供伺服端opt.verifyPolling反查身分; 修前輪詢輸入恰為{ clientId }
+        //R17: 前端把getToken交w-serv-broadcast前端(1.1.11起opt.getToken), 輪詢輸入為{ clientId, mark, __sysToken__ }(非資料通道之協定; mark為w-serv-broadcast 1.1.91起判斷廣播是否遺失之記號), 供伺服端opt.verifyPolling反查身分; 修前輪詢輸入恰為{ clientId }
         it('輪詢輸入帶getToken之值(每輪重新取得, sync與async皆可, 非字串取空字串, 未給取空字串)', async function() {
             this.timeout(60000)
             let n = 0
@@ -672,7 +672,8 @@ describe('unit-WServWebdataClient', function() {
             let pa = polls(a)
             assert.strict.ok(pa.length >= 2, `至少2輪輪詢: ${pa.length}`)
             for (let v of pa) {
-                assert.strict.deepEqual(Object.keys(v).sort(), ['__sysToken__', 'clientId'], '輪詢輸入恰為clientId與__sysToken__')
+                assert.strict.deepEqual(Object.keys(v).sort(), ['__sysToken__', 'clientId', 'mark'], '輪詢輸入恰為clientId、mark與__sysToken__')
+                assert.strict.equal(v.mark, '', '假後端未告知記號, 恆為空字串')
                 assert.strict.ok(/^tok\d+$/.test(v.__sysToken__), v.__sysToken__)
             }
             assert.strict.ok(new Set(pa.map((v) => v.__sysToken__)).size === pa.length, '每輪重新取得')

@@ -80,6 +80,7 @@ describe('unit-optDefaults', function() {
     })
     let validC = (ext = {}) => ({
         getToken: () => 'tok',
+        tokenTimeoutMs: 5000,
         getServerMethods: () => {},
         recvData: () => {},
         getRefreshState: () => {},
@@ -111,7 +112,7 @@ describe('unit-optDefaults', function() {
     }
 
     //snapshot, 通訊物件於建構前後須相同之狀態
-    let events = ['execute', 'error', 'openOnce', 'broadcast', 'refreshState', 'refreshTable', 'getData', 'beforeUpdateTableTags', 'afterUpdateTableTags', 'changeTableTags', 'clientEnter', 'clientLeave']
+    let events = ['execute', 'error', 'openOnce', 'open', 'missed', 'broadcast', 'refreshState', 'refreshTable', 'getData', 'beforeUpdateTableTags', 'afterUpdateTableTags', 'changeTableTags', 'clientEnter', 'clientLeave']
     let snapshot = (inst) => ({
         keys: Reflect.ownKeys(inst),
         n: events.map((k) => (typeof inst.listenerCount === 'function' ? inst.listenerCount(k) : 0)),
@@ -241,6 +242,7 @@ describe('unit-optDefaults', function() {
             ['S', 'onTrace', SECRET, fun],
             ['S', 'logDetail', SECRET, 'must be a boolean, using default false'],
             ['S', 'funLog', SECRET, fun],
+            ['C', 'tokenTimeoutMs', SECRET, int],
             ['C', 'getRefreshState', SECRET, fun],
             ['C', 'getRefreshTable', SECRET, fun],
             ['C', 'getBeforeUpdateTableTags', SECRET, fun],
