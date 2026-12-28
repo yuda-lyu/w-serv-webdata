@@ -52,7 +52,7 @@
 
 | 測試檔 | 區塊 | 條數 | 對應規則 |
 |---|---|---|---|
-| `test/unit-addTables.test.mjs` | 生效、失敗時狀態不變(24 個失敗點,前後之函數清單、時間戳、時間戳檔與監聽數逐項相等,其後仍可加入;另驗生效前之 `change` 不作用、所拋錯誤之遮罩)、不可加入之情形、未宣告之鍵、兩鍵之讀法與建構時逐項對照、只遮罩使用端函數所拋者而固定訊息原樣拋出、既有表之實體已移除、`kpOrm` 變為不可讀、`genTag` 內停止時不註冊監聽 | 63 | R31、R13 |
+| `test/unit-addTables.test.mjs` | 生效、失敗時狀態不變(24 個失敗點,前後之函數清單、時間戳、時間戳檔與監聽數逐項相等,其後仍可加入;另驗生效前之 `change` 不作用、所拋錯誤之遮罩)、不可加入之情形、未宣告之鍵、兩鍵之讀法與建構時逐項對照、只遮罩使用端函數所拋者而固定訊息原樣拋出、既有表之實體已移除、`kpOrm` 變為不可讀、`genTag` 內停止時不註冊監聽;`kpOrm` 之存取器拋錯者拋固定訊息而原因只見診斷輸出 | 69 | R31、R13、R18 #25 |
 | `test/unit-clientReload.test.mjs` | 補綁與同步、在途、未得到回覆者之恢復(觸發含輪詢成功;同步表之取資料與其取得 token 失敗;回覆缺 `state`;恢復後不再多取)、停止(假通訊層由測試逐次回覆,先後與時間無關) | 61 | R32、R33、R14 |
 | `test/unit-clientReloadPace.test.mjs` | (假時鐘)重取時各表是否再送:在途與已被拒絕之表不重抓、解除;觸發當下逐表標記(首次連線、`missed`、加入資料表;該次取時間戳未得到回覆或被拒絕、觸發時正在重取、標記後於交付前才被拒絕、同一時間戳有兩個在途);再次連線與一般廣播不標記;使用端替換之 `select`、無權取得時間戳之前端;連續未完成者之間隔與各種歸零、一般廣播不提前、快慢不同之兩表;六表共用頻寬而只失敗一次時之總耗時(取資料、首次取時間戳、首次取時間戳被拒絕後之取資料) | 52 | R33 ②⑦⑧ |
 | `test/unit-tokenTimeout.test.mjs` | 前端取得 token 之時限:兩類請求、遮罩、時限之值、計時器、停止(含於 `getToken` 之內停止時不留計時器且接住其拒絕;使用端之請求不受影響) | 18 | R34 |
@@ -74,14 +74,16 @@
 | `test/api-authorizeExec.test.mjs` | (真 HTTP,埠 8301) | 8 | R1、R4、R6、R7 |
 | `test/api-clientStop.test.mjs` | (真 HTTP,埠 9001,前端於子行程) | 4 | R14 ②③④ |
 | `test/api-servdata.test.mjs` | 範例回歸(埠 9000) | 1 | R10 |
-| `test/unit-checkFind.test.mjs` | checkFind(純函數) | 19 | R15 S1、S2、S3(含 `$in` 元素總數合計上限)、S5、S6(requireKey) |
+| `test/unit-checkFind.test.mjs` | checkFind(純函數) | 21 | R15 S1、S2、S3(含 `$in` 元素總數合計上限)、S4(`opt` 為 `null` 或讀取拋錯)、S5、S6(requireKey) |
 | 同上 | 資料通道(evem,不開網路) | 14 | R15 S4～S8、R1(先驗後授權、既有拒絕語意不變) |
+| `test/unit-checkEmitter.test.mjs` | 通訊物件之判定:判定函數本身(收、拒、只檢查所列名稱)、伺服端(不提示、直接使用、改用 evem、拋固定訊息)、前端(可呼叫、不因沒有自有鍵被拒、兩種訊息之分界)、直接建構(含有自有鍵者照舊可用) | 12 | R57、R12 ⓪ |
+| `test/unit-tableNames.test.mjs` | 表名 `a.b`、`a[0]`、`toString`、`length`、`constructor` 之時間戳(伺服端回應、變更推播、前端端到端),沒有該自有鍵者不取得,`genTag` 之回傳檢查 | 7 | R58、R5 |
 | `test/api-checkFind.test.mjs` | (真 HTTP,埠 9002,真 w-orm-lowdb;自寫客戶端直送加官方客戶端 `$fapi`) | 14 | R15 S1～S8、D2、D3 |
 | `test/unit-sysFuncs.test.mjs` | R16 系統函數之身分關卡(evem,不開網路) | 15 | R16(含預設三者公開、嚴格設定、預設 getUserIdByToken、舊前端元件相容、falsy 拒絕值) |
 | 同上 | R17 輪詢之身分關卡 | 7 | R17 ①②⑤、R16 |
 | 同上 | R17 輪詢之clientId歸屬 | 11 | R17 ③④(含 10 秒在線逾時回收、genPollingGate 單元、連續被拒、任意字串 clientId、非字串 clientId) |
-| `test/unit-diaglog.test.mjs` | 選項檢查／預設摘要／funLog／logDetail／契約不變／伺服端固定文字／genTokenBook／盤點(接線測試;形態類案改由共用語料,見 unit-diagcorpus) | 36 | R18(預設不含個資、funLog 收完整細節、logDetail 還原、token 遮罩為 `***`、回傳與事件契約、src 不直接呼叫 console、diag 站點全集) |
-| `test/unit-diagmask.test.mjs` | 對外錯誤值之站點接線:前端(通訊層拒絕、伺服端回覆、回調拋錯、getToken 拋錯、select 被使用端替換、固定詞彙原樣、X54)、伺服端(X62 遠端 msg、Error 副本、execFun 收尾與呼叫 catch、建構失敗 catch、輪詢、成功資料不遮、固定詞彙原樣、X54、Exec 直接建構、直接建構而 `diag`／`book` 只給部分)、只有反查得非空身分之 token 列入共用之遮罩清單(含兩層遮罩之先後、自己之 token、共用遮罩器與自己之遮罩之建立次數) | 54(含下列〈R20 連動〉) | R18(③⑤、站點表 #1、3、5、6、9、13～23)、R29 |
+| `test/unit-diaglog.test.mjs` | 選項檢查／預設摘要／funLog／logDetail／契約不變／伺服端固定文字／genTokenBook／盤點(接線測試;形態類案改由共用語料,見 unit-diagcorpus) | 37 | R18(預設不含個資、funLog 收完整細節、logDetail 還原、token 遮罩為 `***`、回傳與事件契約、src 不直接呼叫 console、diag 站點全集) |
+| `test/unit-diagmask.test.mjs` | 對外錯誤值之站點接線:前端(通訊層拒絕、伺服端回覆、回調拋錯、getToken 拋錯、select 被使用端替換、固定詞彙原樣、X54)、伺服端(X62 遠端 msg、Error 副本、execFun 收尾與呼叫 catch、建構失敗 catch、輪詢、成功資料不遮、固定詞彙原樣、X54、Exec 直接建構、直接建構而 `diag`／`book` 只給部分)、只有反查得非空身分之 token 列入共用之遮罩清單(含兩層遮罩之先後、自己之 token、共用遮罩器與自己之遮罩之建立次數) | 58(含下列〈R20 連動〉) | R18(③⑤、站點表 #1、3、5、6〔含 `execute` 同步拋錯〕、9、11、13～23、25)、R29 |
 | `test/unit-diagcorpus.test.mjs` | wsemi 共用語料 `_diagCases` 之適用子集(T01、T07、K01、K09、V02、E01、E07、P01、S07、C01、R01、R04×2、O15) | 14 | R18(形態類案;不適用案與理由見檔頭) |
 | `test/unit-unreadable.test.mjs` | 不可讀之值(R20):getUserIdByToken 回傳、輪詢關卡、kpOrm、前端 `$fapi` 末參數與 token、建構後才不可讀之回調、設定站點之失敗通道(伺服端、前端;建構失敗不遺留 interval) | 25 | R20(站點表 #3、4、6～14;敵意值集 `test/tools/unreadable.mjs`) |
 | `test/unit-callbackFun.test.mjs` | 函數之判定(R21):判定本身、前端與伺服端函數站點之收拒、停止時移除監聽、onTrace、`$fapi` 末參數、同步 select 被替換、敵意值前提 | 19 | R21(逐站點);建構案經 `test/tools/buildTracked.mjs` |

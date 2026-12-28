@@ -164,6 +164,30 @@ describe('unit-diagmask', function() {
             assert.strict.equal(log.rawErrors[0].err.message, 'replaced select failed postgres://***@db.example.com:5432/app bare ***')
         })
 
+        it('通訊物件之execute同步拋錯: 同其拒絕, $fapi之拒絕值與同步之error事件皆已遮罩; 不含token者原樣(同一參照)', async function() {
+            this.timeout(60000)
+            let bad = new Error(`send failed ${DBURL} bare ${TOKEN}`)
+            let { cl } = linkCtl()
+            let org = cl.execute
+            cl.execute = (func, ...rest) => {
+                if (func === 'tabA.select') {
+                    throw bad
+                }
+                return org(func, ...rest)
+            }
+            let log = run(cl, { getToken: () => TOKEN })
+            await bound(log)
+            let message = 'send failed postgres://***@db.example.com:5432/app bare ***'
+            let e = await log.fapi.tabA.select().then(() => null, (err) => err)
+            assert.strict.deepEqual([leaks(e), e.message], [[], message])
+            await log.tr.wait({ type: 'error' }) //同步表之select失敗, w-sync-webdata發出帶表名之error
+            assert.strict.deepEqual([leaks(log.rawErrors), log.rawErrors[0].err.message], [[], message])
+            let plain = new Error('send failed')
+            bad = plain
+            e = await log.fapi.tabA.select().then(() => null, (err) => err)
+            assert.strict.equal(e === plain, true)
+        })
+
         it('固定詞彙之拒絕值原樣(語料R07): token為其子字串時不被切碎(停止之reason經通訊層回到本套件者亦同)', async function() {
             this.timeout(60000)
             let msgStop = 'stopped by clearBroadcast or clearSync'
@@ -418,6 +442,83 @@ describe('unit-diagmask', function() {
             }), (err) => {
                 return err === plain
             })
+        })
+
+        it('建構時kpOrm之存取器拋錯含網址帳密: 拋固定訊息, 原錯誤只交給診斷輸出且已遮罩; 不留監聽', function() {
+            let build = (kpOrm, calls) => {
+                return new WServWebdataServer(evem(), {
+                    fpTableTags: `${fdTmp}/tags-orm.json`,
+                    getUserIdByToken: async() => 'u1',
+                    useDbOrm: true,
+                    kpOrm,
+                    operOrm: async() => [],
+                    tableNamesExec: ['tabA', 'tabB'],
+                    methodsExec: ['select'],
+                    tableNamesSync: ['tabA', 'tabB'],
+                    authorizeExec: async() => true,
+                    funLog: (...args) => calls.push(args),
+                })
+            }
+            let boom = () => {
+                throw new Error(`connect ${DBURL} failed`)
+            }
+            let kp = {
+                '表之存取器': (kpOrm) => Object.defineProperty(kpOrm, 'tabB', { enumerable: true, get: boom }),
+                '實體之on存取器': (kpOrm) => Object.assign(kpOrm, { tabB: Object.defineProperty({}, 'on', { get: boom }) }),
+            }
+            for (let k of Object.keys(kp)) {
+                let calls = []
+                let tabA = evem()
+                let e = null
+                try {
+                    build(kp[k]({ tabA }), calls)
+                }
+                catch (err) {
+                    e = err
+                }
+                assert.strict.equal(e && e.message, 'invalid opt.kpOrm[tabB]: must be an EventEmitter', k)
+                assert.strict.deepEqual([leaks(e), leaks(calls)], [[], []], k)
+                assert.strict.deepEqual(calls.map((v) => v.slice(0, 2)), [['[w-serv-webdata] can not read opt.kpOrm', { errType: 'Error' }]], k)
+                assert.strict.equal(calls[0][2].message, 'connect postgres://***@db.example.com:5432/app failed', k)
+                assert.strict.equal(tabA.listenerCount('change'), 0, k)
+            }
+        })
+
+        it('建構時kpOrm之存取器前次可讀而後拋錯(第2次讀取起): 仍為固定訊息, 原錯誤不外洩', function() {
+            for (let nOk of [1, 2]) {
+                let calls = []
+                let n = 0
+                let tabA = evem()
+                let e = null
+                try {
+                    new WServWebdataServer(evem(), {
+                        fpTableTags: `${fdTmp}/tags-orm2.json`,
+                        getUserIdByToken: async() => 'u1',
+                        useDbOrm: true,
+                        kpOrm: {
+                            get tabA() {
+                                n++
+                                if (n > nOk) {
+                                    throw new Error(`connect ${DBURL} failed`)
+                                }
+                                return tabA
+                            },
+                        },
+                        operOrm: async() => [],
+                        tableNamesExec: ['tabA'],
+                        methodsExec: ['select'],
+                        tableNamesSync: ['tabA'],
+                        authorizeExec: async() => true,
+                        funLog: (...args) => calls.push(args),
+                    })
+                }
+                catch (err) {
+                    e = err
+                }
+                assert.strict.equal(e && e.message, nOk === 1 ? 'invalid opt.kpOrm[tabA]: must be an EventEmitter' : 'kpOrm[tabA] can not listen to change events')
+                assert.strict.equal(calls.length, nOk === 1 ? 1 : 0)
+                assert.strict.deepEqual([leaks(e), leaks(calls)], [[], []])
+            }
         })
 
         it('輪詢之getUserIdByToken拒絕值夾帶token(genPollingGate): error事件之err已遮罩, 遠端只見固定訊息; 不含token者原樣', async function() {

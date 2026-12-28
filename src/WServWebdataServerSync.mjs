@@ -6,6 +6,7 @@ import iseobj from 'wsemi/src/iseobj.mjs'
 import isestr from 'wsemi/src/isestr.mjs'
 import ispm from 'wsemi/src/ispm.mjs'
 import isCallbackFun from 'wsemi/src/isCallbackFun.mjs'
+import checkEmitter from './checkEmitter.mjs'
 import genTagDef from './genTagDef.mjs'
 import pickTables from './pickTables.mjs'
 import removeListeners from './removeListeners.mjs'
@@ -18,10 +19,10 @@ import removeListeners from './removeListeners.mjs'
  * @param {Object} kpOrm 輸入各資料表的操作物件
  * @param {Object} [cfg={}] 輸入設定物件
  * @param {Boolean} [cfg.required=false] 輸入kpOrm為空物件時是否仍須逐表檢查, 預設false(建構時視為不需同步); 執行中加入同步表時給true, 不可靜默不同步
- * @param {Function} [cfg.callUser=(fun)=>fun()] 輸入執行使用端程式之函數, 讀取kpOrm與其實體(可能為存取器)皆經之, 執行中加入同步表時由其遮罩使用端程式所拋之值, 預設直接執行
+ * @param {Function} [cfg.recvErr=()=>{}] 輸入接收讀取kpOrm與其實體(可能為存取器)時所拋之值之函數, 供診斷輸出, 預設不處理
  * @returns {Boolean} 回傳是否需同步
  */
-function checkOpt(tableNames, kpOrm, { required = false, callUser = (fun) => fun() } = {}) {
+function checkOpt(tableNames, kpOrm, { required = false, recvErr = () => {} } = {}) {
 
     //check tableNames
     if (size(tableNames) === 0) {
@@ -35,12 +36,16 @@ function checkOpt(tableNames, kpOrm, { required = false, callUser = (fun) => fun
         return false
     }
 
-    //check, 各同步表須有可監聽change事件之事件物件, 取值語意同下方掛監聽處(kpOrm[tableName])
+    //check, 各同步表須有可監聽change事件之事件物件, 取值語意同下方掛監聽處(kpOrm[tableName]); 讀取即拋錯者視為不合, 原錯誤可能含連線資訊而不隨訊息拋出, 只交給recvErr
     each(tableNames, (tableName) => {
-        let isEv = callUser(() => {
+        let isEv = false
+        try {
             let ev = kpOrm[tableName]
-            return !!ev && isCallbackFun(ev.on)
-        })
+            isEv = !!ev && isCallbackFun(ev.on)
+        }
+        catch (err) {
+            recvErr(err)
+        }
         if (!isEv) {
             throw new Error(`invalid opt.kpOrm[${tableName}]: must be an EventEmitter`)
         }
@@ -51,11 +56,11 @@ function checkOpt(tableNames, kpOrm, { required = false, callUser = (fun) => fun
 
 
 //tableNames, 同步表名陣列, 為本套件自有之陣列(不是使用端所給者): 執行中加入同步表時就地增加, 供持有同一陣列之[sys:getTableTags]一併取得
-//opt.genTag為產生時間戳之函數, opt.recvPlanTables與opt.callUser為內部選項(由WServWebdataServer交入): 前者於建構完成時以planTables呼叫一次, 後者同checkOpt之cfg.callUser, 用於通訊物件之on
+//opt.genTag為產生時間戳之函數, opt.recvPlanTables、opt.callUser與opt.recvErr為內部選項(由WServWebdataServer交入): recvPlanTables於建構完成時以planTables呼叫一次, callUser為執行使用端程式並遮罩其所拋之值之函數(用於通訊物件之on), recvErr同checkOpt之cfg.recvErr
 function WServWebdataServerSync(instWConverServer, tableNames, kpOrm, opt = {}) {
 
     //check instWConverServer
-    if (!iseobj(instWConverServer)) {
+    if (!iseobj(instWConverServer) && !checkEmitter(instWConverServer, ['emit', 'on', 'off'])) {
         throw new Error('invalid instWConverServer')
     }
 
@@ -91,8 +96,9 @@ function WServWebdataServerSync(instWConverServer, tableNames, kpOrm, opt = {}) 
         // console.log('tableTags', tableTags)
 
         //check, 時間戳須為非空字串, 否則被pickTables濾除而前端永不同步; 於掛監聽與寫檔之前檢查
-        each(tableTags, (v) => {
-            if (!isestr(v)) {
+        //why: 以表名走訪, 不以lodash之each走訪tableTags: 表名為length而值為0者會被當成空陣列而漏檢
+        each(names, (tableName) => {
+            if (!isestr(tableTags[tableName])) {
                 throw new Error('invalid opt.genTag: must return a non-empty string')
             }
         })
@@ -167,7 +173,7 @@ function WServWebdataServerSync(instWConverServer, tableNames, kpOrm, opt = {}) 
     }
 
     //checkOpt, 無同步表名或無同步事件物件時, 建構時不需同步
-    if (checkOpt(tableNames, kpOrm)) {
+    if (checkOpt(tableNames, kpOrm, { recvErr: get(opt, 'recvErr') })) {
         let tableTags = genTableTags(tableNames)
         listen([...tableNames])()
 

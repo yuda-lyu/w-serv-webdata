@@ -13,9 +13,9 @@
 | 檔 | 內容 | 條號或節 |
 |---|---|---|
 | `rulebook.md`(本檔) | 總說明、輸入空間之軸、設計要求、對標摘要 | §0 軸、§3 設計要求、§6 對標摘要 |
-| `rulebook_auth.md` | 表操作與函數之授權、函數名、拒絕值、find 白名單、系統函數與輪詢之身分關卡、檢查時限、遠端可增之狀態、檢測原則 D1～D6、delAll 語意 | R1、R3～R7、R9、R15～R17、R26～R30、〈服務端之檢測原則 D1～D6 之現況〉、〈〔delAll 通道語意(使用者裁示)〕〉 |
+| `rulebook_auth.md` | 表操作與函數之授權、函數名、拒絕值、find 白名單、系統函數與輪詢之身分關卡、檢查時限、遠端可增之狀態、表名之讀取、檢測原則 D1～D6、delAll 語意 | R1、R3～R7、R9、R15～R17、R26～R30、R58、〈服務端之檢測原則 D1～D6 之現況〉、〈〔delAll 通道語意(使用者裁示)〕〉 |
 | `rulebook_client.md` | 前端設定檢查與同步時序、釋放、停止、首輪輪詢、執行中加入資料表、重取與恢復、token 時限 | R12～R14、R22、R31～R34 |
-| `rulebook_diag.md` | 建構前拋錯、事件監聽、診斷輸出與遮罩、不可讀之值、函數之判定 | R2、R8、R18、R20、R21 |
+| `rulebook_diag.md` | 建構前拋錯、事件監聽、診斷輸出與遮罩、不可讀之值、函數之判定、通訊物件之判定 | R2、R8、R18、R20、R21、R57 |
 | `rulebook_test.md` | 範例與文件同步、測試配置、計時器相關測試、測試對照 | R10、R11、R19、§2 測試對照 |
 | `rulebook_breaking.md` | 已知限制(L 編號)、破壞性變更紀錄 | §4 已知限制、§5 破壞性變更紀錄 |
 
@@ -28,7 +28,7 @@
 | 系統函數身分(R16、R17) | 系統函數{getFuncList、getTableTags、polling}×token 狀態{有效、空字串、無效〔反查得空〕、反查回非字串、反查 reject、反查同步拋錯、反查逾時、超過長度上限、未帶鍵〔僅輪詢,舊前端〕}×sysFuncsPublic{未給、null、空陣列、各子集、三者}×輪詢 clientId 歸屬{身分 A/B/匿名,含匿名改綁為有身分}×有身分之輪詢進入關卡{早於、晚於匿名綁定之建立}×匿名綁定之刷新{無、距上次放行未滿 10 秒、滿 10 秒}×{首次、其後、並發、離線、離線後重新進入、滿額、系統時間往回調、clearBroadcast、反查期間停止} | `test/unit-sysFuncs.test.mjs` 之 configs、tokenStates;`git grep -n "sysFuncsPublic\|verifyPolling" -- src` |
 | 拒絕值型別 | 字串、物件、Error、null、undefined、不可序列化(見 D1)、`{reason:'cancelled'}` | R7 |
 | 建構設定 | 每個 opt 鍵 × {未給、有給且有效、有給但無效(外層型別/元素/值)、存取器拋錯} × useDbOrm{未指定、false、true} × 同步是否啟用 × 去向{拋錯、取預設(`opt.debug` 時提示)} | `src/WServWebdataServer.mjs` 之 parseOpt、Exec 之 parseOpt、Sync 之 checkOpt |
-| 通訊物件 | 伺服端{非有效物件(改建 evem)、無 emit、無 on、無 off、有效};前端{未給或非有效物件、無 emit、無 on、無 execute、有效} | 兩建構子開頭之檢查;下層各自之檢查(`node_modules/w-serv-broadcast/src/*.mjs`、`node_modules/w-sync-webdata/src/*.mjs` 之 check 段) |
+| 通訊物件(R57) | 伺服端{未給、非物件、空物件(改建 evem)、無 emit、無 on、無 off、有效};前端{未給、非物件、空物件、無 emit、無 on、無 removeListener 與 off、無 execute、有效} × 函數之來源{自有、繼承而沒有自有可列舉鍵、首次讀取才產生自有鍵、讀取拋錯} | 兩建構子開頭之檢查;下層各自之檢查(`node_modules/w-serv-broadcast/src/*.mjs`、`node_modules/w-sync-webdata/src/*.mjs` 之 check 段) |
 | 副作用(設定錯誤時皆須為無) | 傳入之事件物件被擴充或掛監聽、廣播計時器、時間戳檔寫入、呼叫使用端 genTag、使用端 kpOrm 被掛監聽 | R2 |
 | 函數名路徑 | 可綁定與否(空、空段、守衛名)、保留前綴、表名命名空間、別名(不同名同路徑)、前綴(葉與父)、字面鍵、以 Object.prototype 名為父節點 | `src/funcPath.mjs` |
 | 前端時序 | 綁定前／後收到同步廣播、綁定前使用端直接呼叫 updateTableTags、已綁定而缺表／缺 select、select 成功／失敗、失敗後再收到同一時間戳、使用端回呼拋錯 | `src/WServWebdataClient.mjs` |
@@ -38,6 +38,7 @@
 | 生命週期(前端) | 停止呼叫{只 clearBroadcast、只 clearSync、兩者任意順序、重複} × 時機{首次輪詢成功前、openOnce 內、取函數清單在途、getServerMethods 內、取時間戳在途(成功／失敗)、select 在途(成功／失敗)、本套件請求於通訊物件內之階段(等待其 getToken、HTTP 在途、失敗後退避、於其 error 監聽器內重入、回應已到而續行未執行)、先於本套件註冊之使用端監聽(openOnce/broadcast/getData 等)內、停止後之推播、停止後使用端呼叫 updateTableTags 或 $fapi、停止後於同一通訊物件重建} × 輸出{本套件掛於通訊物件之監聽、各回調函數、本套件之 error、w-sync-webdata 之事件(含無 error 監聽者時之 console.error)、w-serv-broadcast 之事件、w-conver-hapi 逐次 error 與重試訊息、停止後送出之本套件請求(含重試)、行程存活(停止至行程自然結束)、$fapi 之結算} | `src/WServWebdataClient.mjs` 之 isStopped、acSelf(R14);各下層之 clear 函數 |
 | 通訊物件之種類與本套件請求之身分(前端) | execute 支援 opt.signal(w-conver-hapi ≥2.1.8)／不支援(w-conver-hapi ≤2.1.7、w-conver-ws、w-conver-socketio 之 execute 只收 3 參數,第 4 參數被忽略);本套件請求之身分(`this` 為 `genSelf` 所建之物件)／使用端替換 getServerMethods 所給物件之函數(同步 select 不再被視為本套件之請求,R14 ⑧) | 各通訊物件 `src/*Client.mjs` 之 execute 簽名;`src/WServWebdataClient.mjs` 之 `selfs` |
 | find 輸入形狀(資料通道 select/delAll,R15) | 方法{select、delAll、其餘}×參數位置{`__sysInputArgs__` 之型別、args[0]=find、args[1..]多餘參數、授權函數所見之 input、operOrm 所收之 input}×形狀群{W 白名單內、N 非條件物件(null/陣列/字串/數字/布林/二進位)、O 頂層運算子鍵($where/$expr/$or…)、F 欄位層運算子($regex/$gt/$nin…)、V 值與鍵形狀及規模(`length`、Object.prototype 成員名、自有 `__proto__`、點號、超長字串、NUL、`$in` 邊界、重複混型)、P 協定與位置}×JSON 往返後可到達之型別(undefined/函數/Symbol 之鍵消失、Date→字串、NaN→null、二進位標記還原、自有 `__proto__` 鍵)×ORM 後端{lmdb、level、lowdb、mongodb、reladb、postgresql、mdb} | run02 審查之 87 案×5 後端實跑(`tmp/vin02/cases.mjs`、`tmp/vin02/out/`,暫存不入版控);下游實際用法:`git grep` w-web-perm/api/task 之資料通道設定(皆 `methodsExec:['select']`、授權函數不讀 input、客戶端只送無參數 `select()`) |
+| 表名(R58) | {一般、含 `.` 或 `[]`、與 Object.prototype 成員同名(`constructor` 不能為表操作,R5)、`length`} × 站點{以表名取值、以表名為鍵之物件之走訪} | `src/pickTables.mjs`、`src/WServWebdataServerSync.mjs` 之 genTableTags |
 | 不可讀之值(R20) | 值{已撤銷之 Proxy〔物件、函數、陣列〕、全陷阱拋錯之 Proxy、`Symbol.toStringTag` 取值拋錯之物件、`has` 陷阱拋錯之 Proxy〔物件、函數〕、可列舉鍵走訪拋錯之 Proxy〔ownKeys、getPrototypeOf、getOwnPropertyDescriptor〕}×站點{execute 之 func 與 input、getUserIdByToken 與 getToken 之回傳、輪詢關卡之輸入與 token、kpOrm、`$fapi` 之末參數、各設定鍵與元素、通訊物件}×去向{拒絕、拋固定訊息、最低權限之預設、不適用} | `test/tools/unreadable.mjs`;`git grep -nE "\b(isobj\|iseobj\|isarr\|isestr\|isbol\|cstr\|haskey\|chkReadable\|isCallbackFun)\(" -- src` |
 | 函數之判定(R21) | 值{一般／箭頭／async／generator／class／bound／方法、帶偽標籤之真函數、函數之 Proxy〔可讀、has 陷阱拋錯〕、async generator 函數〔直接、bound、Proxy〕、已撤銷之函數 Proxy、全陷阱拋錯之函數 Proxy、非函數〔含偽造 Function 標籤之物件〕}×站點{前端 on／execute／removeListener／off、getToken、getServerMethods、recvData、四個回調、onTrace、`$fapi` 末參數、同步 select;伺服端 on／off、genTag、getUserIdByToken、operOrm、authorizeExec、kpFunExt 之值、onTrace、kpOrm 各表之 on 與 removeListener／off}×去向{接受、拋固定訊息、取預設、作資料參數、reject、`can not find table operation select`、不呼叫} | `git grep -n "isCallbackFun" -- src`;`test/unit-callbackFun.test.mjs` |
 | 其他 | 並發、前端參數個數、input 參照、error 事件 | — |

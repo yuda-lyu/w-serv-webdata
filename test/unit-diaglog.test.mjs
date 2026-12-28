@@ -15,7 +15,7 @@ import { hookNames, genRun, linkCtl } from './tools/clientHarness.mjs'
 
 //同步以事件而非等待毫秒: 等回調被呼叫(log.tr之hook事件)、等通訊物件收到請求(linkCtl之tr)、等error事件(deliver或error事件)等; 肯定事件之後以drain讓診斷輸出與已排定之微任務、1ms脫勾派發跑完, 再斷言「無額外輸出」「無unhandledRejection」
 //診斷輸出(R18, R-DIAG-01): 預設只輸出固定標籤與不含資料值之摘要, opt.logDetail還原完整細節, opt.funLog取代console收完整細節, 憑證與token一律遮罩為'***', 回傳與事件契約不變
-//本套件實際會執行之診斷輸出共3處: 前端回調於停止後才失敗(console.error), 伺服端instWConverServer非有效物件(console.log, 固定文字), 伺服端未給getUserIdByToken之啟動提示(console.warn, 固定文字, 見unit-startupNotice)
+//本套件實際會執行之診斷輸出共4處: 前端回調於停止後才失敗(console.error), 伺服端instWConverServer非有效物件(console.log, 固定文字), 伺服端讀取kpOrm各表之實體而拋錯(console.error), 伺服端未給getUserIdByToken之啟動提示(console.warn, 固定文字, 見unit-startupNotice)
 //本檔為接線測試(確認站點有接上wsemi之getDiag、選項檢核與事件契約); 遮罩與摘要之形態案(字串樣式、細節拷貝、代碼白名單等)由wsemi共用語料驅動, 見unit-diagcorpus; 對外錯誤值之遮罩見unit-diagmask
 describe('unit-diaglog', function() {
 
@@ -925,6 +925,25 @@ describe('unit-diaglog', function() {
             assert.strict.deepEqual(logged.log, [[LABEL_S]])
         })
 
+        it('讀取kpOrm各表之實體而拋錯: 預設為console.error一次, 只含固定標籤與錯誤之種類與代碼', function() {
+            let opt = {
+                getUserIdByToken: () => '',
+                useDbOrm: true,
+                operOrm: () => [],
+                authorizeExec: () => true,
+                tableNamesExec: ['tabA'],
+                tableNamesSync: ['tabA'],
+                kpOrm: {
+                    get tabA() {
+                        throw Object.assign(new Error(TEXT), { code: 'ECONNREFUSED' })
+                    },
+                },
+            }
+            let { err, logged } = build(evem(), opt)
+            assert.strict.equal(err.message, 'invalid opt.kpOrm[tabA]: must be an EventEmitter')
+            assert.strict.deepEqual(logged, { log: [], warn: [], error: [['[w-serv-webdata] can not read opt.kpOrm', { errType: 'Error', errCode: 'ECONNREFUSED' }]] })
+        })
+
         it('診斷選項型別不對時視為未給: 建構成功, 提示照常輸出1則', function() {
             for (let opt of [{ logDetail: 'yes' }, { funLog: 'no' }]) {
                 let { s, err, logged } = build(undefined, opt)
@@ -1191,7 +1210,7 @@ describe('unit-diaglog', function() {
             assert.strict.equal(/import getDiag from 'wsemi\/src\/getDiag\.mjs'/.test(g), true)
         })
 
-        it('diag( 站點全集: 共3處(前端1、伺服端2), label皆為字串字面值(固定詞彙), level只用字面值\'error\'與\'warn\'', function() {
+        it('diag( 站點全集: 共4處(前端1、伺服端3), label皆為字串字面值(固定詞彙), level只用字面值\'error\'與\'warn\'', function() {
             let files = fs.readdirSync('./src').filter((f) => f.endsWith('.mjs'))
             let sites = []
             for (let f of files) {
@@ -1201,15 +1220,16 @@ describe('unit-diaglog', function() {
                     }
                 }
             }
-            assert.strict.deepEqual(sites.map((v) => v.at.split(':')[0]).sort(), ['WServWebdataClient.mjs', 'WServWebdataServer.mjs', 'WServWebdataServer.mjs'])
+            assert.strict.deepEqual(sites.map((v) => v.at.split(':')[0]).sort(), ['WServWebdataClient.mjs', 'WServWebdataServer.mjs', 'WServWebdataServer.mjs', 'WServWebdataServer.mjs'])
             for (let s of sites) {
                 assert.strict.equal(/diag\((['`])[^'`$]*\1/.test(s.code), true, `label須為不含內插之字串字面值: ${s.at}`)
             }
             let cl = sites.find((v) => v.at.startsWith('WServWebdataClient.mjs'))
             assert.strict.equal(/, 'error'\)$/.test(cl.code), true, '前端該站為console.error(舊isErr=true)')
-            let svs = sites.filter((v) => v.at.startsWith('WServWebdataServer.mjs')) //依行序: instWConverServer非有效物件之提示, 未給身分反查之啟動提示
+            let svs = sites.filter((v) => v.at.startsWith('WServWebdataServer.mjs')) //依行序: instWConverServer非有效物件之提示, 讀取kpOrm之實體而拋錯, 未給身分反查之啟動提示
             assert.strict.equal(/^diag\('[^']*'\)$/.test(svs[0].code), true, '伺服端第1站為console.log(舊版預設串流)且無細節')
-            assert.strict.equal(/^diag\('[^']*', \{ fn: '[^']*', reason: '[^']*' \}, undefined, 'warn'\)$/.test(svs[1].code), true, '伺服端第2站為console.warn, 摘要為固定詞彙且無細節')
+            assert.strict.equal(/^diag\('[^']*', \{ fn: '[^']*', reason: '[^']*' \}, undefined, 'warn'\)$/.test(svs[2].code), true, '伺服端第3站為console.warn, 摘要為固定詞彙且無細節')
+            assert.strict.equal(/^diag\('[^']*', \{ \.\.\.diag\.brief\(err\) \}, \(\) => err, 'error'\)$/.test(svs[1].code), true, '伺服端第2站為console.error, 摘要只含錯誤之種類與代碼, 原錯誤為細節')
         })
 
     })

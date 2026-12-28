@@ -5,7 +5,6 @@ import dropRight from 'lodash-es/dropRight.js'
 import genPm from 'wsemi/src/genPm.mjs'
 import pmTimeout from 'wsemi/src/pmTimeout.mjs'
 import evEmit from 'wsemi/src/evEmit.mjs'
-import haskey from 'wsemi/src/haskey.mjs'
 import isobj from 'wsemi/src/isobj.mjs'
 import iseobj from 'wsemi/src/iseobj.mjs'
 import isestr from 'wsemi/src/isestr.mjs'
@@ -16,6 +15,7 @@ import getOptReader from 'wsemi/src/getOptReader.mjs'
 import WSyncWebdataClient from 'w-sync-webdata/src/WSyncWebdataClient.mjs'
 import WServBroadcastClient from 'w-serv-broadcast/src/WServBroadcastClient.mjs'
 import { bindFuncByPath, addFuncByPath, getFuncByPath } from './funcPath.mjs'
+import checkEmitter from './checkEmitter.mjs'
 import removeListeners from './removeListeners.mjs'
 import { readRequired } from './readOpt.mjs'
 import { checkOptLog, genDiag } from './genDiag.mjs'
@@ -49,7 +49,7 @@ let isGiven = (v) => {
  * 停止時呼叫clearBroadcast與clearSync(兩者皆須呼叫，皆可重複呼叫)。任一者被呼叫後，本套件即移除其掛於通訊物件之監聽，不再重取，不再呼叫getServerMethods、recvData與getRefreshState等回調函數，不再發出本套件之error與addServerMethods事件，亦不再送出本套件之請求(取得函數清單、時間戳與同步表資料，含停止時尚在等待getToken者與於getToken之內停止者，其等待隨即結束而不留計時器)；停止時已交給通訊物件之本套件請求一併中止(經通訊物件execute之opt.signal)，通訊物件不再為其重試、不再發出其各次嘗試失敗之error，亦不再為其呼叫通訊物件之getToken；中止前已發出之error不收回，伺服端已開始之處理照常完成而其結果忽略。通訊物件之execute不支援opt.signal者(例如w-conver-hapi 2.1.8之前之WConverhpClient)無法中止，停止前已交給它之請求於其重試期間仍會發出各次嘗試失敗之error，於停止後才回到之結果一律忽略。停止前已被呼叫之回調函數於停止後才拋錯或拒絕者改以診斷輸出(console.error)，預設只輸出固定標籤與不含資料值之摘要(回調函數名稱、錯誤類別與代碼)，不輸出錯誤原文，見opt.logDetail與opt.funLog。w-serv-broadcast之事件(openOnce、broadcast與輪詢之error等)於clearBroadcast後、w-sync-webdata之事件於clearSync後才停止，故只呼叫其一時，另一下層依其自身之規則繼續(例如只呼叫clearBroadcast時，停止時在途之同步表資料請求被中止(通訊物件不支援opt.signal者為其於停止後失敗時)，由w-sync-webdata以其拒絕值為err發出帶表名之error，中止者之拒絕值為'stopped by clearBroadcast or clearSync'(執行環境不支援abort(reason)者為name為AbortError之錯誤)；於停止後才派發之取資料因無監聽者而由其結束並發出error)。兩者皆呼叫後可於同一通訊物件重建；只呼叫其一即重建時，未停止之下層仍屬舊實體而與新實體並存。中止只及於本套件自身之請求：同一通訊物件上w-serv-broadcast之輪詢依其自身之停止規則，使用端自行呼叫之函數(getServerMethods所提供者，其仍會呼叫getToken)不受停止影響，照常完成或依通訊物件之重試失敗。getServerMethods所提供之物件，本套件同步時亦由之取用表操作select；使用端替換其函數而未保留this者，該表之同步請求不再視為本套件之請求(停止時不中止，未得到回覆時不自動再取，見〈重取〉)。
  *
  * @class
- * @param {Object} instWConverClient 輸入通訊服務實體物件，須為具emit、on、execute與removeListener或off函數之eventemitter3事件物件(例如WConverhpClient所建立者)，未給、非事件物件(emit、on非函數，或無removeListener與off)或無execute函數時拋錯
+ * @param {Object} instWConverClient 輸入通訊服務實體物件，須為具emit、on、execute與removeListener或off函數之eventemitter3事件物件(例如WConverhpClient所建立者)，各函數可為繼承而來，未給、非事件物件(emit、on非函數，或無removeListener與off)或無execute函數時拋錯
  * @param {Object} [opt={}] 輸入設定物件，預設{}；須為一般物件，給了類別實例、陣列、字串、函數等時拋錯('invalid opt: must be a readable object')。各選項只於建構時讀取一次，其後改動opt不影響
  * @param {Boolean} [opt.debug=false] 輸入是否提示給錯之選項，預設false。恰為true時，tokenTimeoutMs、getRefreshState、getRefreshTable、getBeforeUpdateTableTags、getAfterUpdateTableTags、onTrace、logDetail、funLog給了而型別不對或讀取拋錯、致取預設者各提示一則(同一鍵每行程只提示一次)，全文如'[w-serv-webdata WServWebdataClient] invalid opt.getRefreshState: must be a function, using default none'，不含傳入之值；有給有效之opt.funLog時只交給它(全文, { fn, reason, key })，否則以console.warn輸出。未宣告之鍵(例如拼錯鍵名)不提示
  * @param {Function} [opt.getToken=()=>''] 輸入取得使用者token的回調函數，可使用sync或async函數，有給但非函數時拋錯，預設()=>''。回傳Promise者每次等候有時限(opt.tokenTimeoutMs，預設10秒)：逾時者該輪輪詢不送出而發出error事件{ msg: '[sys:polling] error', err }，該次函數呼叫不送出而被拒絕，err與拒絕值皆為訊息'getToken timeout'之Error，其後才得到之token不使用；下一輪輪詢與其後之呼叫重新呼叫本函數。token長度上限為16384字(由伺服端檢查，前端不檢查)，超過者每次請求皆被伺服端以'invalid token'拒絕(輪詢為'[sys:polling] invalid token')。其回傳值放於每個請求(含w-serv-broadcast之輪詢，由其opt.getToken於每輪輪詢前呼叫，故輪詢亦會呼叫本函數)之固定鍵__sysToken__，供伺服端opt.getUserIdByToken驗證身分(此即驗證身分之步驟，須完整驗證，見WServWebdataServer)；伺服端未將[sys:polling]列於sysFuncsPublic(嚴格設定，伺服端預設則三者皆公開)時，輪詢須帶可反查出非空userId之token，否則被拒絕(固定訊息'[sys:polling] permission denied')而不連線，error事件為{ msg: '[sys:polling] error', err }；使用本版元件(輪詢帶token)者，建議伺服端設為只公開['[sys:getFuncList]']。首輪輪詢即需token：w-serv-broadcast 1.1.84起前端建構後立即輪詢一次(於建構子回傳後之計時器階段發出，不等滿一個輪詢週期；其後約每2秒一次)，首輪即呼叫本函數，故token須於建構時即可取得(例如登入後才建構，或使用w-serv-hapi之useWaitToken為true)，或本函數回傳於token備妥時才resolve之Promise(首輪即等候其結果，期間不另發輪詢；等候逾opt.tokenTimeoutMs者該輪失敗而發出一則error，下一輪重新呼叫本函數)，否則首輪帶空字串：伺服端驗證輪詢身分而拒絕空身分者(sysFuncsPublic不含[sys:polling]，或getUserIdByToken對空字串reject)拒絕該輪並發出一則{ msg: '[sys:polling] error', err }，下一輪起帶token而放行；伺服端公開輪詢且getUserIdByToken對空字串得空字串(匿名)而對有效token得非空userId者，首輪以匿名放行，下一輪帶token即放行並改綁為該身分，其間之廣播照常取得；getUserIdByToken對任何token皆回空字串者身分恆為匿名。token隨請求明文送出，傳輸安全由使用端與通訊層負責
@@ -205,12 +205,9 @@ function WServWebdataClient(instWConverClient, opt = {}) {
 
     //check, 須為可輪詢之通訊物件(具emit、on與execute之事件物件), 於建構任何元件之前檢查: w-serv-broadcast前端亦於建構時檢查同三者, 但本套件先建構之WSyncWebdataClient已擴充傳入之物件, 故前移至此
     //另須具removeListener或off: 停止時以之移除本套件之監聽(見clearBroadcast, clearSync之包裝), 缺者移除靜默失敗, 重建後舊實體之監聽仍會先處理新實體之事件
-    if (!iseobj(instWConverClient)) {
-        throw new Error(`instWConverClient is not an effective object`)
-    }
-    //先以haskey判斷emit: in判斷即拋錯之Proxy於此即拒, 不讀其屬性
-    if (!haskey(instWConverClient, 'emit') || !isCallbackFun(instWConverClient.emit) || !isCallbackFun(instWConverClient.on) || (!isCallbackFun(instWConverClient.removeListener) && !isCallbackFun(instWConverClient.off))) {
-        throw new Error(`instWConverClient is not an EventEmitter`)
+    //各函數可為繼承而來(見checkEmitter); 不具者之訊息依有無自有可列舉鍵而分
+    if (!checkEmitter(instWConverClient, ['emit', 'on', 'removeListener']) && !checkEmitter(instWConverClient, ['emit', 'on', 'off'])) {
+        throw new Error(iseobj(instWConverClient) ? `instWConverClient is not an EventEmitter` : `instWConverClient is not an effective object`)
     }
     if (!isCallbackFun(instWConverClient.execute)) {
         throw new Error(`instWConverClient.execute is not a function`)
@@ -525,8 +522,15 @@ function WServWebdataClient(instWConverClient, opt = {}) {
 
                 //execute, 本套件自身之請求帶acSelf之signal(停止時中止, 以msgStop拒絕, 通訊物件不再為其重試、發出error與呼叫getToken); 使用端之請求不帶(給undefined, w-conver-hapi取其預設{}), 不受停止影響
                 //通訊物件不支援opt.signal者(execute只收3參數)忽略之, 行為同未中止前
-                //拒絕值(伺服端回覆之error訊息、通訊層之錯誤)為外來值, 經diag.err遮罩token(含token者才改為副本)
-                await instWConverClient.execute(func, input, fprog, self ? { signal: acSelf.signal } : undefined)
+                //拒絕值(伺服端回覆之error訊息、通訊層之錯誤)為外來值, 經diag.err遮罩token(含token者才改為副本); execute同步拋錯者轉為拒絕, 與非同步之拒絕同由下方catch交出
+                let pmExec
+                try {
+                    pmExec = instWConverClient.execute(func, input, fprog, self ? { signal: acSelf.signal } : undefined)
+                }
+                catch (err) {
+                    pmExec = Promise.reject(err)
+                }
+                await pmExec
                     .then((r) => {
                         // console.log('instWConverClient.execute then', r)
                         let res = r.msg

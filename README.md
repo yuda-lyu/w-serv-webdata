@@ -138,10 +138,11 @@ cli.on('addServerMethods', ({ names }) => {
 * 不認得 `syncFuncs` 之舊前端，既有各表不受影響；對其後加入之**同步**表，每次同步發出一則 error 事件(該前端沒有該表之表操作)，至重新載入為止。只加入表操作而不同步者，舊前端於重新載入後才能呼叫，期間沒有 error。
 
 ## Diagnostic output
-本套件自身之診斷輸出與遮罩**一律由 wsemi 之共用模組提供**(`getDiag`、`maskDiagText`、`maskDiagCopy`、`maskDiagErr`、`getDiagSecrets`、`getDiagBriefErr`；用法與規則以 wsemi 各函數之 JSDoc 與其規則帳本 R-DIAG-01 為準，跨套件規格為〈診斷輸出與遮罩〉)，本套件只宣告秘密來源(`opt.getToken` 所得之 token)與 `safe` 鍵(`hook`、`fn`、`reason`，見 `src/genDiag.mjs`)，**預設只輸出固定標籤與不含資料值、使用者 id、token 及錯誤原文之摘要**。目前共三處：
+本套件自身之診斷輸出與遮罩**一律由 wsemi 之共用模組提供**(`getDiag`、`maskDiagText`、`maskDiagCopy`、`maskDiagErr`、`getDiagSecrets`、`getDiagBriefErr`；用法與規則以 wsemi 各函數之 JSDoc 與其規則帳本 R-DIAG-01 為準，跨套件規格為〈診斷輸出與遮罩〉)，本套件只宣告秘密來源(`opt.getToken` 所得之 token)與 `safe` 鍵(`hook`、`fn`、`reason`，見 `src/genDiag.mjs`)，**預設只輸出固定標籤與不含資料值、使用者 id、token 及錯誤原文之摘要**。目前共四處：
 * 前端：回調函數(`getServerMethods`、`recvData`、`getRefreshState`、`getRefreshTable`、`getBeforeUpdateTableTags`、`getAfterUpdateTableTags`)於停止後才拋錯或拒絕(停止後不再發出 error 事件，改以 `console.error` 輸出，使用端程式之錯誤不可無聲)。預設輸出 `'[w-serv-webdata] callback error after stop'` 與 `{ hook, errType, errCode }`——回調函數名稱、錯誤類別(僅內建錯誤類別名，使用端自訂之類別名一律為 `Error`)與錯誤代碼(僅 wsemi 白名單內之系統與 Node 具名代碼，如 `ENOENT`、`ECONNREFUSED`、`EAI_AGAIN`、`ERR_INVALID_ARG_TYPE`，不收整數與任意樣式之字串)，**不輸出錯誤訊息文字**(其可能夾帶資料值、使用者 id 或 token)。
 * 伺服端：`instWConverServer` 非有效物件而改建事件物件時，`console.log` 固定文字(不含資料值)，先於其餘設定檢查。
 * 伺服端：未給 `getUserIdByToken` 時之啟動提示，建構完成後 `console.warn` 固定文字(全文見〈Identity verification〉)與 `{ fn: 'w-serv-webdata', reason: 'noGetUserIdByToken' }`，每次建構一則，不受 `logDetail` 與 `debug` 影響。
+* 伺服端：建構時或 `addTables` 讀取 `kpOrm` 各表之實體而拋錯時，`console.error` 輸出 `'[w-serv-webdata] can not read opt.kpOrm'` 與 `{ errType, errCode }`(意義同上列前端者)；該表視為給錯，拋出者為固定訊息 `invalid opt.kpOrm[<表>]: must be an EventEmitter`。
 
 相關之建構選項(前端 `WServWebdataClient` 與伺服端 `WServWebdataServer` 皆有)：
 * `logDetail`(布林，預設 `false`)：`true` 時 `console` 輸出還原為完整細節(含錯誤原文與其附帶之資料，供除錯)。
@@ -830,6 +831,13 @@ let cli = new WServWebdataClient(new WConverhpClient({ url: 'http://localhost:80
 ```
 
 ## Breaking changes
+### 通訊物件之判定與設定錯誤之訊息(晚於 1.1.106)
+每條之「須配合」為使用端須改之處；未列者不必改。
+* **傳入之通訊物件，具所需函數者即為有效，函數可為繼承而來**：伺服端為 `emit`、`on`、`off`，前端為 `emit`、`on`、`execute` 與 `removeListener` 或 `off`。原另須有自有可列舉鍵：方法全在原型上而沒有自有鍵之類別實例，伺服端提示後改用內部之事件物件(該實例收不到請求)，前端拋 `instWConverClient is not an effective object`；現直接使用該實例。下層套件之判定亦須相同才會生效，須為晚於 1.1.79 之 `w-sync-webdata` 與晚於 1.1.93 之 `w-serv-broadcast`。未給與不合者之處置不變；以 w-conver-* 或 w-serv-hapi 建立者不受影響。
+* **`addTables` 之 `tableNamesExec` 不是陣列時，錯誤訊息與建構時相同**：`invalid opt.tableNamesExec: must be an array of non-empty strings when opt.useDbOrm is true`(原沒有 `when opt.useDbOrm is true`)。須配合：逐字比對此訊息者改字。
+* **設定錯誤與前端函數呼叫被拒絕時，錯誤訊息不含連線資訊與權杖**：讀取 `kpOrm` 各表之實體而拋錯者，拋 `invalid opt.kpOrm[<表>]: must be an EventEmitter`，原因見診斷輸出(見〈Diagnostic output〉)。須配合：要取得完整原因者給 `funLog` 或設 `logDetail: true`。
+* **`checkFind` 之 `opt` 為 `null` 者視為未給，`opt.requireKey` 讀取時拋錯者取預設(不要求條件)**，皆不影響對 find 之檢核(原一律回 `{ ok: false, reason: 'notObject' }`)。
+
 ### 選項檢查、檢查函數之時限、對外訊息與輪詢歸屬(晚於 1.1.102)
 每條之「須配合」為使用端須改之處；未列者不必改。
 

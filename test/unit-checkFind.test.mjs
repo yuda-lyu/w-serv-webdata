@@ -433,6 +433,31 @@ describe('unit-checkFind', function() {
             ok({}, { requireKey: 1 })
         })
 
+        //S6; 選項之有無與可讀與否不影響對find之檢核
+        it('opt為null者視為未給, requireKey讀取拋錯者取預設: find之檢核結果與未給opt時相同', function() {
+            let getter = {
+                get requireKey() {
+                    throw new Error('read failed')
+                },
+            }
+            for (let opt of [null, getter]) {
+                for (let find of [undefined, {}, { name: 'alpha' }, { id: { $in: ['a'] } }]) {
+                    assert.strict.deepEqual(ok(find, opt), find)
+                }
+                ng(null, 'notObject', opt)
+                ng({ $or: [] }, 'badKey', opt)
+            }
+        })
+
+        //回傳形狀: 通過時恆為{ok:true,find}
+        it('find未給而通過者: 回傳之物件仍有find鍵, 值為undefined', function() {
+            for (let opt of [undefined, null, { requireKey: false }]) {
+                let r = checkFind(undefined, opt)
+                assert.strict.deepEqual(Object.keys(r), ['ok', 'find'])
+                assert.strict.deepEqual(r, { ok: true, find: undefined })
+            }
+        })
+
     })
 
     describe('資料通道(evem, 不開網路)', function() {

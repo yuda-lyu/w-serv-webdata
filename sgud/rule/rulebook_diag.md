@@ -14,7 +14,7 @@
   - 建構完成後之 genTag(kpOrm 發出 change 時呼叫):拋錯或回傳非非空字串(含 Promise)者,不拋回發出 change 之處,以內建產生器(`src/genTagDef.mjs`)之值照常推播並發 error 事件 `{ msg:'genTag error', err }`(`WServWebdataServer` 之 `genTagSafe`;回傳之 Promise 另接拒絕).建構期之檢查用未包裝之 genTag.
 - 單一擁有者:資料通道之規則在 Exec 之 `parseOpt`;同步之規則在 Sync 之 `checkOpt`(同步是否啟用亦由其回傳);跨兩者之規則(useDbOrm、kpOrm、tableNamesSync 型別、同步表須有 select)與 fpTableTags、genTag、maxClients、onTrace 在 WServWebdataServer 之 `parseOpt`,其中同步表之檢查為 `checkTablesSync`,函數名之檢查為 Exec 之 `checkFuncNames`(兩者執行中加入資料表時共用,R31);必填鍵與陣列鍵之讀法在 `src/readOpt.mjs`(`readRequired`、`readList`、`readNames`);`kpFunExt` 之走訪與快照在 Exec 之 `readFuncs`.Exec、Sync 建構時仍呼叫自己的檢查函數(同一函數,非重寫).
 - 盤點:`git grep -n "throw new Error" -- src`;`git grep -n "parseOpt\|checkOpt" -- src`;`git grep -n "clearBroadcast" -- src`;`git grep -n "getOptReader(" -- src`(5 處:兩端建構子、Exec,與 addTables 之輸入 2 處,R31);`git grep -nE "\bopt\.[a-zA-Z]+" -- src` 之可執行行應只有內部參數(選項不直接讀 opt).
-- 站點:上列各檢查(已套);`src/WServWebdataServerSync.mjs` checkOpt 之 `if (!iseobj(kpOrm)) return false`(刻意不套:kpOrm 為內部函數之一般參數,空物件代表無同步事件物件而不需同步,業主裁示);instWConverServer 非物件時改建 evem(刻意不套:既有設計,有 log〔webdata-run01 起經 `diag`,時機不變,R18〕,w-sync-webdata 1.1.7 與 w-serv-broadcast 1.1.8 之伺服端仍同型;evem 可作不連線之伺服端,與前端不同,見 R12 ⓪);instWConverServer 須有 emit、on 與 off 函數(已套;2026-12-24 起 emit 亦驗為可用之函數,原只查鍵存在而於擴充傳入物件之後才由下層拋錯;off 供 w-serv-broadcast 之 clearBroadcast 移除監聽,缺者原會於停止或建構失敗之 catch 內拋 TypeError,後者蓋掉原錯誤並略過 clearSync;w-serv-broadcast 1.1.8 起其伺服端亦於建構時、副作用之前檢查同三者,但本套件先建構之 WSyncWebdataServer 已擴充傳入之物件,故本套件之前移檢查仍必要).
+- 站點:上列各檢查(已套);`src/WServWebdataServerSync.mjs` checkOpt 之 `if (!iseobj(kpOrm)) return false`(刻意不套:kpOrm 為內部函數之一般參數,空物件代表無同步事件物件而不需同步,業主裁示);instWConverServer 不具所需函數而沒有自有可列舉鍵者(未給、非物件、空物件)改建 evem(判定見 R57;刻意不套:既有設計,有 log〔webdata-run01 起經 `diag`,時機不變,R18〕,w-sync-webdata 1.1.7 與 w-serv-broadcast 1.1.8 之伺服端仍同型;evem 可作不連線之伺服端,與前端不同,見 R12 ⓪);instWConverServer 須有 emit、on 與 off 函數(已套;2026-12-24 起 emit 亦驗為可用之函數,原只查鍵存在而於擴充傳入物件之後才由下層拋錯;off 供 w-serv-broadcast 之 clearBroadcast 移除監聽,缺者原會於停止或建構失敗之 catch 內拋 TypeError,後者蓋掉原錯誤並略過 clearSync;w-serv-broadcast 1.1.8 起其伺服端亦於建構時、副作用之前檢查同三者,但本套件先建構之 WSyncWebdataServer 已擴充傳入之物件,故本套件之前移檢查仍必要).
 - 測試:`test/unit-WServWebdataServer.test.mjs`〈設定錯誤於建構任何元件之前拋錯且不留副作用〉(以建構前後比對自有鍵、方法參照、execute 監聽數、計時器數、使用端 ORM 監聽數、既有時間戳檔內容,並斷言 genTag 0 次)、〈資料同步〉;`test/unit-authorizeExec.test.mjs`〈建構檢查〉;`test/unit-optDefaults.test.mjs`(取預設之鍵、提示、每鍵讀一次、`opt` 與 kpFunExt 之型別);`test/unit-genTag.test.mjs`(建構完成後之 genTag).
 
 ### R8 回應必送出一次,事件監聽器不可 reject
@@ -45,7 +45,7 @@
 - 單一擁有者:wsemi `getDiag` 等 8 函數;本套件之宣告 `src/genDiag.mjs`(`checkOptLog`、`genDiag`、`genOwnMask`)、`src/genTokenBook.mjs`(token 簿,含 `hold`／`list`／`secrets`／`watch`);呼叫站點見下表.
 - 盤點指令(repo 根):
   - `git grep -n "console" -- src`,可執行行必須為 0(自動檢查:`unit-diaglog`〈盤點: src內診斷輸出之出口〉).
-  - `git grep -n "diag(" -- src` → 診斷出口站點(Client 1、Server 2,自動檢查:label 為字串字面值).
+  - `git grep -n "diag(" -- src` → 診斷出口站點(Client 1、Server 3,自動檢查:label 為字串字面值).
   - `git grep -nE "reject\(|throw |evEmit\(|state: 'error'|(diag|own|genOwnMask\(.*\))\.(err|mask)" -- src` → 對外錯誤值站點全集,逐行對下表.
 - 站點全集(2026-10-29 mig-webdata,HEAD `62bbd97` 之後;`src/` 可執行 console 0 處):
 
@@ -56,12 +56,12 @@
 | 3 | 同上 `executeShell` getToken 拋錯／reject → `throw diag.err(err)` | 外來(使用端回調) | `diag.err` |
 | 4 | 同上 `executeShell` 等 token 期間停止 → `pm.reject(msgStop)` | 固定詞彙 | 原樣 |
 | 5 | 同上 `execute` 回覆 `state≠success` → `pm.reject(toOut(res))` | 外來(伺服端回覆之 msg) | `diag.err` |
-| 6 | 同上 `execute` 拒絕 → `pm.reject(toOut(err))` | 外來(通訊層);中止之 reason 為 `msgStop`(固定,`toOut` 例外) | `diag.err`(`msgStop` 原樣) |
+| 6 | 同上 `execute` 拒絕(同步拋錯者轉為拒絕,走同一出口) → `pm.reject(toOut(err))` | 外來(通訊層);中止之 reason 為 `msgStop`(固定,`toOut` 例外) | `diag.err`(`msgStop` 原樣) |
 | 7 | 同上 `refreshTable` 缺表／select 非函數 → `pm.reject('can not find table operations'／'can not find table operation select')` | 固定詞彙 | 原樣 |
 | 8 | 同上 `refreshTable` 停止 → `pm.reject(msgStop)` | 固定詞彙 | 原樣 |
 | 9 | 同上 `refreshTable` select 拒絕 → `input.pm.reject(toOut(err))` | 外來(select 可被使用端替換) | `diag.err` |
 | 10 | 同上建構期 `throw new Error('…')`(通訊物件檢查、`invalid opt.*`、AbortController);`build` 之 catch → `throw diag.err(err)`(通訊物件之 `on` 等所拋) | 固定詞彙;外來 | 原樣;`diag.err` |
-| 11 | `WServWebdataServer.mjs` `diag('instWConverServer is not an effective object, …')`;啟動提示 `diag('[w-serv-webdata] no verification is set, …', { fn, reason }, undefined, 'warn')`(R27);執行期 genTag 失敗 → `evEmit(…'error', [{ msg:'genTag error', err: diag.err(err) }])` | 診斷出口 2 站,固定文字(level 分別為預設 log、`'warn'`);事件之 err 為外來 | wsemi `getDiag`(無 detail);`diag.err` |
+| 11 | `WServWebdataServer.mjs` `diag('instWConverServer is not an effective object, …')`;啟動提示 `diag('[w-serv-webdata] no verification is set, …', { fn, reason }, undefined, 'warn')`(R27);讀取 `kpOrm` 各表之實體而拋錯 `diag('[w-serv-webdata] can not read opt.kpOrm', { ...diag.brief(err) }, () => err, 'error')`(`recvErrOrm`,交給 Sync 之 `checkOpt`);執行期 genTag 失敗 → `evEmit(…'error', [{ msg:'genTag error', err: diag.err(err) }])` | 診斷出口 3 站,標籤皆為固定文字(level 依序為預設 log、`'warn'`、`'error'`);讀取所拋之值與事件之 err 為外來 | wsemi `getDiag`(前兩站無 detail,第 3 站之 detail 經遮罩);`diag.err` |
 | 12 | 同上建構期 `throw new Error(…)`(非 EventEmitter 等) | 固定詞彙 | 原樣 |
 | 13 | 同上建構失敗之 catch → `throw diag.err(err)` | 混合(使用端 `genTag`／`kpOrm.on` 之外來值＋固定詞彙 Error);建構期 token 簿為空,僅套通用憑證樣式 | `diag.err`(不含憑證者原樣,身分不變) |
 | 14 | `WServWebdataServerExec.mjs` `buildFuncs` → `Promise.reject(ownMsg('invalid find[…]'／'permission denied'))` | 固定詞彙(`ownMsgs` 登錄) | 原樣(`maskResult` 不遮) |
@@ -75,9 +75,9 @@
 | 22 | 同上 parseOpt／建構期 `throw new Error(…)` | 固定詞彙 | 原樣 |
 | 23 | `genPollingGate.mjs` `verifyPolling` 內反查拋錯／reject／逾時 → `throw genOwnMask(diag, token).err(err)`(w-serv-broadcast 以之發 `[sys:polling] verifyPolling error` 事件) | 外來(使用端回調) | 先 `diag.err`,再遮該次之 token |
 | 24 | `genPollingGate.mjs` 回傳之描述字串(`stopped`／`empty userId`／`clientId belongs to another userId`／`invalid token`／`invalid userId: must be a string`) | 固定詞彙 | 原樣 |
-| 25 | `WServWebdataServerSync.mjs` `throw new Error('invalid opt.kpOrm[…]: must be an EventEmitter'…)`、`throw err`(回滾後重拋上列固定 Error) | 固定詞彙 | 原樣 |
+| 25 | `WServWebdataServerSync.mjs` `throw new Error('invalid opt.kpOrm[…]: must be an EventEmitter'…)`、`throw err`(回滾後重拋上列固定 Error);讀取 `kpOrm` 各表之實體或其 `on` 而拋錯者亦拋前者,原錯誤只交給 #11 之第 3 站 | 固定詞彙 | 原樣 |
 | 26 | 結果物件之逐筆 `err` | 本套件無此類結果物件 | 不適用 |
-| 27 | `WServWebdataServer.mjs` `callUser` 之 catch → `throw diag.err(err)`:只包使用端程式(交給 Sync 之 `genTag`;執行中加入資料表時讀取 `kpOrm[表名]` 與其實體之 `on`,可能為存取器;首次有同步表時呼叫通訊物件之 `on` 註冊 `changeTableTags`) | 外來(使用端程式) | `diag.err` |
+| 27 | `WServWebdataServer.mjs` `callUser` 之 catch → `throw diag.err(err)`:只包使用端程式(交給 Sync 之 `genTag`;首次有同步表時呼叫通訊物件之 `on` 註冊 `changeTableTags`) | 外來(使用端程式) | `diag.err` |
 | 28 | 同上 `addTables`、`addTablesCore`、`checkRunning` 與其所呼叫之檢查所拋者 | 固定詞彙 | 原樣(`addTables` 不另以 catch 遮罩:執行期之 token 簿有值,整體遮罩會挖空固定訊息) |
 
 - 範圍外(下層,見 README〈Diagnostic output〉):w-serv-broadcast 輪詢 `getToken` 失敗之 `{ msg:'[sys:polling] error', err }` 事件之 `err`、無 `error` 監聽者時之 `console.error`;wsemi `evEmit` 監聽器拋錯之 `console.error`.
@@ -94,25 +94,25 @@
   - ③不可讀之 `execute` 輸入(`func` 或 `input`)於鍵檢查即被判無效,回固定詞彙 `invalid func`／`invalid token`(不遮罩、不含陷阱訊息、不發 error 事件,同其他無效 token),屬較早之拒絕;execFun 收尾之 catch 與函數呼叫之 catch 仍可由其他輸入觸發(鍵取值拋錯之 Proxy、`__sysInputArgs__` 取值拋錯之存取器、參數展開拋錯之迭代器),其遮罩斷言(`password=***`、`postgres://***@…`)不變(`unit-diagmask`).
   - ④各站點之 `chkReadable` 讀取範圍須與其所守護之判斷同源:函數與 `$fapi` 末參數用預設(只讀型別標籤);輪詢關卡 `has: ['__sysToken__']`(同 `haskey`);`kpOrm` `ownKeys: true`(自有鍵與原型鏈描述子,為 `iseobj` 之 for...in 之超集).不用 `fun: true`(其供仍以標籤判函數型者;`isfun` 已不讀).改用 `chkReadable` 前後對拍(62 案:11 種敵意值＋20 種一般值×`has`／`ownKeys`):僅 1 差——「第 2 個鍵起之 `getOwnPropertyDescriptor` 陷阱才拋」之 Proxy 由可讀變不可讀(較嚴).另一差(外審提出、實測屬實):原型鏈超過 1000 層之 `kpOrm`,`chkReadable` 視為不可讀(`keys are unreadable`)而拒收,原探針可讀(屬 `chkReadable` 之上限,不另處理).
   - ⑤讀取條件須與判斷函數相同:`kpOrm` 之鍵走訪只在有同步表名時才做(`checkSyncOpt` 於無同步表名時不讀 kpOrm),不對未使用之 kpOrm 多拋錯;`callHook` 以 `isGiven` 而非判型判未給(建構時已驗為函數,建構後才不可讀者經呼叫拋錯走 `emitError`,不被判型之 `false` 靜默略過).
-- 站點全集(2026-12-24,下列〈盤點指令〉之輸出;行號為該日):
+- 站點全集(2026-12-28,下列〈盤點指令〉之輸出;行號為該日):
 
 | # | 站點(檔:行) | 判定之值(來源) | 不可讀時之去向 | 處置 | 測試(`unit-unreadable` 除註明) |
 |---|---|---|---|---|---|
-| 1 | Exec:381 `isestr(func)` | func(遠端) | `invalid func`(固定詞彙) | 刻意不套(較早之拒絕,無洩漏) | `unit-diagmask`〈不可讀之輸入〉 |
-| 2 | Exec:398 `haskey(input,'__sysToken__')`、:411 `haskey(input,'__sysInputArgs__')` | input(遠端) | `invalid token`、`invalid input` | 刻意不套(同上) | `unit-diagmask`〈不可讀之輸入〉 |
+| 1 | Exec:433 `isestr(func)` | func(遠端) | `invalid func`(固定詞彙) | 刻意不套(較早之拒絕,無洩漏) | `unit-diagmask`〈不可讀之輸入〉 |
+| 2 | Exec:450 `haskey(input,'__sysToken__')`、:466 `haskey(input,'__sysInputArgs__')` | input(遠端) | `invalid token`、`invalid input` | 刻意不套(同上) | `unit-diagmask`〈不可讀之輸入〉 |
 | 3 | parseToken:17 `cstr(v)`(Exec 與 genPollingGate 共用) | token(遠端) | 函數類 Proxy→`''`(空 token);其餘仍拋(Exec→execFun catch;關卡→reject);轉換後過長者拒絕(R29) | 刻意不套(空 token 為既有語意,身分由 getUserIdByToken 決定) | 〈__sysToken__為標籤不可讀之值〉(關卡) |
 | 4 | parseUserId(Exec 與 genPollingGate 共用;只用 `typeof` 與相等比較,不讀屬性) | getUserIdByToken 之回傳(使用端回調) | 拒絕該次呼叫:Exec 回 `permission denied` 並發 error 事件;關卡回 `invalid userId: must be a string`(R9);`await` 時讀 `then` 即拋者於 await 處即走拒絕通道 | 已套(2026-12-24;原當成無身分) | 〈getUserIdByToken回傳不可讀之值〉 |
-| 5 | Exec:329 `isobj(r)`(maskResult) | r 為 `pm2resolve` 自造之 `{state,msg}` | 恆可讀;msg 之不可讀由 `diag.mask`(永不拋)處理 | 不適用 | — |
-| 6 | 容器與元素:readOpt:46 `isarr` 與元素之檢測(tableNamesExec、tableNamesSync、methodsExec、sysFuncsPublic);Exec:198 `isobj`＋`isPlainObj`(kpFunExt)、:292 `iseobj`;Sync:28、48 `iseobj`;Client:203 `iseobj` | 設定之容器與元件 | 拋固定訊息之 `invalid opt.*` 等(有給卻無效,不靜默改用預設) | 已套 | 〈設定站點之失敗通道不變〉(伺服端、前端) |
-| 7 | Server:46 `isbol(useDbOrm)`;Server、Exec 之 `rd('useDbOrm')` | useDbOrm | `false`→預設 `false`(資料通道關閉,R3;另給資料通道設定時拋 `invalid opt.useDbOrm: must be a boolean when opt.<鍵> is given`) | 刻意不套(最低權限) | 〈useDbOrm為不可讀之值〉 |
-| 8 | Server:471 `iseobj(instWConverServer)` | 通訊物件(使用端) | 固定文字提示後改建 evem(R2);`in` 判斷拋錯者通過此檢查而於 :477 拋 `not an EventEmitter` | 刻意不套(R2) | 〈instWConverServer為不可讀之值〉 |
-| 9 | Server:89 `chkReadable(kpOrm, { ownKeys: true })`,其前 Server:61 `isobj`(`readRequired`)、其後 Sync:28 `iseobj` | kpOrm(使用端) | 標籤不可讀者於 :61 拋;鍵走訪拋錯者(`iseobj` 回 false 而會當空物件靜默不同步)於 :90 拋同一訊息 `invalid opt.kpOrm: must be a readable object when opt.useDbOrm is true`(後者只在有同步表名時) | 已套 | 〈kpOrm〉4 條 |
-| 10 | genPollingGate:125 `chkReadable(input, { has: ['__sysToken__'] })` | 關卡輸入(w-serv-broadcast 交入之深複製快照) | reject `invalid input: must be a readable object`,不反查、不綁定(否則被當成未帶鍵之舊前端以空身分放行) | 已套 | 〈輪詢身分關卡〉3 條 |
-| 11 | Client:392 `chkReadable(argLast)`、:397 `isCallbackFun` | `$fapi` 呼叫之末參數(使用端) | 不可讀者 reject `invalid args[<i>]: must be a readable value`,不呼叫 getToken、不送請求;可讀者依 R21 | 已套 | 〈前端$fapi〉末參數 3 條;`unit-callbackFun`〈前端$fapi之末參數〉 |
-| 12 | Client:427 `isestr(token)` | getToken 之回傳(使用端) | `''`(空 token),伺服端為權威 | 刻意不套 | 〈getToken回傳不可讀之值〉 |
+| 5 | Exec:357 `isobj(r)`(maskResult) | r 為 `pm2resolve` 自造之 `{state,msg}` | 恆可讀;msg 之不可讀由 `diag.mask`(永不拋)處理 | 不適用 | — |
+| 6 | 容器與元素:readOpt:47 `isarr` 與元素之檢測(tableNamesExec、tableNamesSync、methodsExec、sysFuncsPublic);Exec:278 `isobj`＋`isPlainObj`(kpFunExt)、:317 `iseobj`＋`checkEmitter`;Sync:34 `iseobj`、:63 `iseobj`＋`checkEmitter`;Client:209 `checkEmitter`、:210 `iseobj` | 設定之容器與元件 | 拋固定訊息之 `invalid opt.*` 等(有給卻無效,不靜默改用預設) | 已套 | 〈設定站點之失敗通道不變〉(伺服端、前端) |
+| 7 | Server:93 `isbol(useDbOrm)`;Server、Exec 之 `rd('useDbOrm')` | useDbOrm | `false`→預設 `false`(資料通道關閉,R3;另給資料通道設定時拋 `invalid opt.useDbOrm: must be a boolean when opt.<鍵> is given`) | 刻意不套(最低權限) | 〈useDbOrm為不可讀之值〉 |
+| 8 | Server:498 `checkEmitter`(讀取拋錯回 `false`)、:499 `iseobj(instWConverServer)` | 通訊物件(使用端) | 標籤與可列舉鍵皆可讀者拋 `not an EventEmitter`,其餘固定文字提示後改建 evem(R2、R57) | 刻意不套(R2) | 〈instWConverServer為不可讀之值〉 |
+| 9 | Server:56 `chkReadable(kpOrm, { ownKeys: true })`,其前 Server:107 `isobj`(`readRequired`)、其後 Sync:34 `iseobj`、:41 起之逐表讀取 | kpOrm(使用端) | 標籤不可讀者於 :107 拋;鍵走訪拋錯者(`iseobj` 回 false 而會當空物件靜默不同步)於 :57 拋同一訊息 `invalid opt.kpOrm: must be a readable object when opt.useDbOrm is true`(後者只在有同步表名時) | 已套 | 〈kpOrm〉4 條 |
+| 10 | genPollingGate:133 `chkReadable(input, { has: ['__sysToken__'] })` | 關卡輸入(w-serv-broadcast 交入之深複製快照) | reject `invalid input: must be a readable object`,不反查、不綁定(否則被當成未帶鍵之舊前端以空身分放行) | 已套 | 〈輪詢身分關卡〉3 條 |
+| 11 | Client:481 `chkReadable(argLast)`、:486 `isCallbackFun` | `$fapi` 呼叫之末參數(使用端) | 不可讀者 reject `invalid args[<i>]: must be a readable value`,不呼叫 getToken、不送請求;可讀者依 R21 | 已套 | 〈前端$fapi〉末參數 3 條;`unit-callbackFun`〈前端$fapi之末參數〉 |
+| 12 | Client:516 `isestr(token)` | getToken 之回傳(使用端) | `''`(空 token),伺服端為權威 | 刻意不套 | 〈getToken回傳不可讀之值〉 |
 | 13 | 函數站點(R21 站點表) | 回調函數、事件物件之方法、擴充函數 | 同非函數:拋固定訊息／取預設(R2〈取預設之鍵〉)／略過 | 已套 | `unit-callbackFun`;`unit-optDefaults`;〈設定站點之失敗通道不變〉 |
 | 14 | Client 之 `callHook` 之 `fn` | 使用端回調(建構時已驗為函數;建構後才撤銷者) | 呼叫時拋錯經 try 走 `failHook`(以 `!isGiven(fn)` 判未給) | 已套 | 〈建構後才不可讀之回調〉 |
-| 15 | Client:277 `ispm(r)`(回調之回傳)、:407 `ispm(token)`(getToken 之回傳);Server:493 `ispm(r)`(genTag 之回傳) | 使用端函數之回傳 | 不拋(wsemi 自帶 try) | 不適用 | — |
+| 15 | Client:285 `ispm(r)`(回調之回傳)、:496 `ispm(token)`(getToken 之回傳);Server:523 `ispm(r)`、Sync:89 `ispm(v)`(genTag 之回傳) | 使用端函數之回傳 | 不拋(wsemi 自帶 try) | 不適用 | — |
 | 16 | pickTables:11 `isestr(value)` | 本套件自有之時間戳簿 | 濾除 | 不適用 | — |
 
 - 盤點指令:`git grep -nE "\b(isobj|iseobj|isarr|isestr|isbol|cstr|haskey|chkReadable|isCallbackFun)\(" -- src`(可執行行逐行對上表與 R21 站點表;註解行不計);`git grep -n "chkReadable(" -- src` 之可執行行 3 處(Server、genPollingGate、Client 各 1).`rd(...)`、`readRequired`、`readList` 以引數傳入之檢測函數不帶括號,上列指令不命中,以 `git grep -nE "rd\(|rd\.(strict|int)\(|readRequired\(|readList\(" -- src` 列出.wsemi 升版時以 `test/tools/unreadable.mjs` 之 11 種值重跑 `unit-unreadable`、`unit-callbackFun`,轉紅者即行為改變之站點.
@@ -130,23 +130,36 @@
   - ⑤`$fapi` 末參數:不可讀者 reject(R20);可用之函數為進度回調;async generator 函數同其他值作資料參數送出.
 - 單一擁有者:wsemi `isCallbackFun`(本套件只使用).
 - 盤點:`git grep -n "isCallbackFun" -- src`(含以引數傳入者);`git grep -nw "isfun" -- src`(只應在 `src/genDiag.mjs` 之匯入與 funLog 之讀法,2 行);`git grep -nE "typeof [^ ]+ (===|!==) 'function'" -- src`(Client 之 AbortController 與 `funcPath` 之走訪,非本規則站點).
-- 站點(全部已套,2026-12-24 行號):
+- 站點(全部已套,2026-12-28 行號):
 
 | 檔:行 | 值 | 不可用時 |
 |---|---|---|
-| Client:207 | instWConverClient 之 emit、on;removeListener、off 須至少一者可用 | 拋 `instWConverClient is not an EventEmitter` |
-| Client:210 | instWConverClient 之 execute | 拋 `instWConverClient.execute is not a function` |
-| Client:220、237、240 | opt.getToken、getServerMethods、recvData | 拋 `invalid opt.<鍵>: must be a function` |
-| Client:245 起 | opt 之四個 `get…` 回調、onTrace | 取預設(R2〈取預設之鍵〉) |
-| Client:397 | `$fapi` 末參數 | 作資料參數(不可讀者先於 :392 reject) |
-| Client:589 | 同步表之 select(使用端可替換) | `input.pm.reject('can not find table operation select')` |
+| Client:209(經 `checkEmitter`,R57) | instWConverClient 之 emit、on;removeListener、off 須至少一者可用 | 拋 `instWConverClient is not an EventEmitter`;沒有自有可列舉鍵者拋 `instWConverClient is not an effective object` |
+| Client:212 | instWConverClient 之 execute | 拋 `instWConverClient.execute is not a function` |
+| Client:220、245、248 | opt.getToken、getServerMethods、recvData | 拋 `invalid opt.<鍵>: must be a function` |
+| Client:253 | opt 之四個 `get…` 回調、onTrace | 取預設(R2〈取預設之鍵〉) |
+| Client:486 | `$fapi` 末參數 | 作資料參數(不可讀者先於 :481 reject) |
+| Client:964 | 同步表之 select(使用端可替換) | `input.pm.reject('can not find table operation select')` |
 | removeListeners:14、17 | 外部事件物件之 removeListener、off | 試下一者;皆不可用則不呼叫 |
-| Server:42、81 | opt.genTag、onTrace | 取預設 |
-| Server:477 | instWConverServer 之 emit、on、off | 拋 `instWConverServer is not an EventEmitter` |
-| Sync:36 | kpOrm 各表之 on | 拋 `invalid opt.kpOrm[<表>]: must be an EventEmitter` |
-| Sync:59 | genTag(內部參數) | 改用 `genTagDef`(只於直接建構 Sync 而未給時) |
-| Exec:152、160、193、201 | getUserIdByToken、operOrm、authorizeExec、kpFunExt 之值 | 拋 `invalid opt.<鍵>: must be a function…` |
-| Exec:307、316 | 內部選項(isSysPollingActive、diag、book) | 預設／拋(無外來來源) |
+| Server:89、123 | opt.genTag、onTrace | 取預設 |
+| Server:498(經 `checkEmitter`,R57);Exec:317、Sync:63(直接建構時) | instWConverServer 之 emit、on、off | 拋 `instWConverServer is not an EventEmitter`,沒有自有可列舉鍵者改建 evem;直接建構時拋 `invalid instWConverServer` |
+| Sync:44 | kpOrm 各表之 on | 拋 `invalid opt.kpOrm[<表>]: must be an EventEmitter` |
+| Sync:69 | genTag(內部參數) | 改用 `genTagDef`(只於直接建構 Sync 而未給時) |
+| Exec:243、251、273、157 | getUserIdByToken、operOrm、authorizeExec、kpFunExt 之值 | 拋 `invalid opt.<鍵>: must be a function…` |
+| Exec:332、341 | 內部選項(isSysPollingActive、diag、book) | 預設／拋(無外來來源) |
 
 - 測試:`test/unit-callbackFun.test.mjs`(19 條:判定本身 3、前端建構 5、伺服端 7、onTrace 1、`$fapi` 1、同步 select 1、敵意值前提 1);取預設之鍵見 `test/unit-optDefaults.test.mjs`.
 - 已知限制:①async generator 之辨識依內部標籤,可被偽造或改變(使用端刻意構造);②標籤可讀但 `apply` 陷阱拋錯之函數 Proxy 仍通過,呼叫時才拋;標籤讀取於第 2 次起才拋錯之函數 Proxy 亦通過(原自寫檔讀兩次而拒絕);③使用端替換之同步表 select 為可用之函數但呼叫即同步拋錯、回傳非 thenable 或其 `call` 被改寫時,`refreshTable` 監聽內拋錯、`input.pm` 永不結束;④`removeListeners` 於 `removeListener` 呼叫拋錯時不再改試 `off`.(原載之「前端建構子沒有建構失敗之 catch」由 R13 ⑤ 解決,「`emit` 只查鍵存在」由 2026-12-24 起亦驗為函數解決.)
+
+### R57 通訊物件之判定:具所需函數者即為有效(2026-12-28)
+
+- 規則:
+  - ①傳入之通訊物件,為物件(`typeof` 為 `'object'` 而非 `null`)且具各所需函數者即為有效,函數可為繼承而來;**不以有無自有可列舉鍵(wsemi `iseobj`)判定**.方法全在原型上而狀態存於私有欄位之類別實例沒有自有鍵,以 `iseobj` 判定會被當成未給:伺服端靜默改用內部之事件物件,該實例收不到請求.
+  - ②所需函數:伺服端 `emit`、`on`、`off`;前端 `emit`、`on` 與 `removeListener` 或 `off`,另須 `execute`.各函數之判定同 R21.
+  - ③`in` 判斷或讀取即拋錯者為不合,不拋出其原文.
+  - ④不合者之處置不變:伺服端有自有可列舉鍵者拋 `instWConverServer is not an EventEmitter`,其餘(未給、非物件、空物件)提示後改用 evem;前端依序為 `instWConverClient is not an effective object`(沒有自有可列舉鍵)、`instWConverClient is not an EventEmitter`(有)、`instWConverClient.execute is not a function`.`iseobj` 於此只用以選訊息.
+  - ⑤直接建構 Exec、Sync 者照舊只要求有效物件(`iseobj`)或具三函數,不合者拋 `invalid instWConverServer`.
+- 單一擁有者:`src/checkEmitter.mjs`(兩端共用).
+- 盤點:`git grep -n "checkEmitter(" -- src`(定義 1;呼叫 4 行 5 次:Client 1 行 2 次,Server、Exec、Sync 各 1).
+- 下層:`w-sync-webdata` 與 `w-serv-broadcast` 各自檢查同一物件,其判定亦須相同才端到端生效(L32).
+- 測試:`test/unit-checkEmitter.test.mjs`;不可讀之值見 `test/unit-unreadable.test.mjs`.

@@ -79,4 +79,21 @@ function readNames(rd, key, cfg = {}) {
 }
 
 
-export { readRequired, readList, readNames }
+/**
+ * 讀取可被操作之表名清單(建構時、直接建構Exec時與執行中加入資料表時共用): 訊息恆以對外參數名tableNamesExec, 且三處全同
+ *
+ * @param {Function} rd 輸入選項讀取器
+ * @param {String} key 輸入鍵名
+ * @param {Boolean} required 輸入是否必填
+ * @returns {Array|null} 回傳陣列之複本, 未給時為null
+ */
+function readTableNamesExec(rd, key, required) {
+    return readNames(rd, key, {
+        name: 'tableNamesExec',
+        required,
+        desc: 'an array of non-empty strings when opt.useDbOrm is true',
+    })
+}
+
+
+export { readRequired, readList, readNames, readTableNamesExec }

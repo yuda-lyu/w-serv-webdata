@@ -37,7 +37,7 @@
 - 規則:函數查找用 `Object.prototype.hasOwnProperty.call(funcs, func)`;不可用 wsemi `haskey`(其為 `key in obj`,含繼承屬性).
 - 不在清單內者回固定訊息 `can not find function`,不回顯所送之名稱、不發事件(遠端可任意觸發).
 - 盤點:`git grep -n "haskey(" -- src`.
-- 站點:Exec 函數查找(已套);Exec `haskey(input, '__sysToken__')`、`haskey(input, '__sysInputArgs__')`(刻意不套:判斷協定鍵是否存在);WServWebdataServer/Client `haskey(inst, 'emit')`(刻意不套:判斷事件物件,其後另以 `isCallbackFun` 驗 emit).
+- 站點:Exec 函數查找(已套);Exec `haskey(input, '__sysToken__')`、`haskey(input, '__sysInputArgs__')`(刻意不套:判斷協定鍵是否存在);`genPollingGate` 之 `haskey(input, '__sysToken__')`(刻意不套:同上).事件物件之判定另見 R57(函數可為繼承而來,故含繼承屬性為刻意).
 - 測試:「Object.prototype之名稱不可呼叫」(unit 6 名、api 3 名).
 
 ### R7 各關卡之非 Error 拒絕值原樣成為前端拒絕值,Error 改回固定訊息(kpFunExt 除外)
@@ -68,7 +68,7 @@
   - **S1** find 僅可為未給(`undefined`)或一般物件(原型為 `Object.prototype` 或 `null`,無 Symbol 鍵、無不可列舉之自有屬性);`null`、陣列、字串、數字、布林、二進位、Date、RegExp、Map、Set、函數、Symbol、BigInt、類別實例一律拒絕(理由:非條件物件在 lmdb/level/lowdb/reladb 被當成無條件而回全表,違反 dspec〈一之一〉).
   - **S2** 鍵須為識別字(`/^[\p{L}_][\p{L}\p{M}\p{N}_]*$/u`),長度 ≤128,故 `$` 開頭(`$where`、`$expr`、`$function`、`$or`、`$custom`…)、點號、空白、符號、數字開頭皆拒;**不得為 `Object.prototype` 之成員名**(`k in Object.prototype`:含 `__proto__`、`constructor`、`toString`、`hasOwnProperty`…,與 reladb `cvFind.mjs` 同法)、不得為 `prototype`、**暫行不得為 `length`**(w-serv-orm 之 `castIdFind` 以 lodash `each` 迭代使用端物件,具整數 `length` 者被當陣列樣物件而條件整個消失:select 回全表、delAll 全刪、寫入列遺失且主鍵被改;該缺陷另案修正中,**本暫行規則保留至另行裁示**,移除須同時升 w-serv-orm 相依下限,屬下游 w-web-* 之事);鍵數 ≤64.
   - **S3** 值須為純量(字串 ≤1024 字元且不含 NUL、**有限**數字、布林;**不含 null**)或「恰含單鍵 `$in` 之物件,其值為純量之密集陣列(無額外屬性、無稀疏洞),且**整個 find 之 `$in` 元素總數 ≤1000**(跨鍵合計,不逐鍵計;超過以 `tooManyIn` 拒絕,2026-10-17 run04 由逐鍵計改為合計)」;`$in` 不限欄位(通道不知主鍵名);巢狀物件/陣列之等值、`$in` 以外之運算子、`$in` 與他鍵並存、非純量元素一律拒;空 `{}` 與空 `$in:[]` 通過(空 `$in` 不占額度,等值之純量值亦不計).元素總數上限 1000 依實測:mingo 系 `$in` 成本 ∝ 列數×元素數(8000 列×10000 元素 4.85 s;×1000 元素 216 ms),且逐鍵計時 64 鍵並存可達 64,000 元素(外審 opus 實測 2000 列各條件皆命中:1 鍵×1000 元素 54 ms,64 鍵×1000 元素 2896 ms,約 54 倍),故以合計封頂.
-  - **S4** 不合者以**字串** `invalid find[<原因碼>]` 拒絕(`Promise.reject`,原因碼:notObject、badKey、badOperator、badValue、badIn、tooManyKeys、tooManyIn;不回顯客戶端值),不呼叫授權函數與 operOrm;**先驗後授權**(授權函數只見白名單形狀,未授權者僅多得到不含資料之 `invalid find[…]`).被拒形狀不發 error 事件、不輸出 log(同 L5;`unit-checkFind` 以 `inst.on('error')` 計數與攔截 console 驗證);日後若加結構化 log,不得含客戶端值.`checkFind` 不拋出:檢視客戶端所送之值時拋錯(getter 拋錯、已撤銷之 Proxy、反射陷阱拋錯,皆非 JSON 可達,供 kpFunExt 作者於行程內傳入任意值之契約)一律以 `notObject` 拒絕.
+  - **S4** 不合者以**字串** `invalid find[<原因碼>]` 拒絕(`Promise.reject`,原因碼:notObject、badKey、badOperator、badValue、badIn、tooManyKeys、tooManyIn;不回顯客戶端值),不呼叫授權函數與 operOrm;**先驗後授權**(授權函數只見白名單形狀,未授權者僅多得到不含資料之 `invalid find[…]`).被拒形狀不發 error 事件、不輸出 log(同 L5;`unit-checkFind` 以 `inst.on('error')` 計數與攔截 console 驗證);日後若加結構化 log,不得含客戶端值.`checkFind` 不拋出:檢視客戶端所送之值時拋錯(getter 拋錯、已撤銷之 Proxy、反射陷阱拋錯,皆非 JSON 可達,供 kpFunExt 作者於行程內傳入任意值之契約)一律以 `notObject` 拒絕.`checkFind` 自己之 `opt` 不在此列(2026-12-28):`opt` 為 `null` 視為未給,`requireKey` 讀取拋錯者取預設(不要求),皆不影響對 find 之判定(`needKey`,find 沒有條件時才讀取).
   - **S5** 通過者交授權函數與 operOrm 之 input 為**全新且凍結**之複本(同一份;頂層值與 `$in` 之元素各只讀一次,故 getter/Proxy 無從在檢核與使用之間換值);授權所見即交給 ORM 者(**ORM 邊界以內**:operOrm 收到同一份;其下 w-serv-orm 之 procOrm 對字串型主鍵之 `id` 條件把有限數字(含 `$in` 元素)轉為字串(`getMapOrm.mjs` 之 `castIdValue`,R-ID-02,文件 `WServOrm.mjs:20`)才交後端,授權函數收到的仍是數字,故依 `id` 判斷之授權函數須以 `String()` 正規化後比較——為 w-serv-orm 既有且有意之正規化,不在本套件處理,README 與 JSDoc 載明).複本為凍結物件:就地修改不生效(嚴格模式下拋 TypeError,非嚴格模式靜默忽略),operOrm 與 w-serv-orm 之 `addFunCheck`、`addFunPreProcessing` 收到之亦為此複本,需補條件須建新物件.
   - **S6** 適用於 methodsExec 中之 `select`、`delAll`,**delAll 與 select 同規則**(未給與 `{}` 放行;`checkFind` 之 `requireKey` 選項保留但**預設關**,供「delAll 須至少 1 個條件」之政策取捨——Q11 已由使用者 2026-10-17 裁示不採: delAll 與後端一致,不給條件即全刪,不另加通道專屬限制,見〈delAll 通道語意〉);其餘方法暫不檢(insert/save/del/mix 之形狀檢核與「未給 methodsExec 之預設改 `['select']`」為破壞性,另立排程第 59 項).
   - **S7** `__sysInputArgs__` 須為陣列(對所有函數,含 kpFunExt 與系統函數),否則 `{state:'error', msg:'invalid input'}`,不呼叫 getUserIdByToken 與任何下游(原字串被展開成逐字參數,物件/數字/null 以內部錯誤文字回應).
@@ -179,6 +179,15 @@
 - 規則:伺服端實際可被遠端呼叫之函數全集,須與權限表相符;新增一類函數而未列入表者轉紅.表之內容:表操作由 `authorizeExec` 決定(預設拒絕),`kpFunExt` 交函數自行把關,系統函數依 `sysFuncsPublic`.
 - 單一擁有者:權限表在 `test/unit-permTable.test.mjs`;函數全集取自伺服端實體而非手列.
 - 測試:`test/unit-permTable.test.mjs`(16 條).
+
+### R58 表名以自有鍵讀取,不解析為路徑(2026-12-28)
+
+- 規則:以使用端所給之名稱(表名、函數名、欄名)作鍵取值時,只讀自有鍵(`Object.prototype.hasOwnProperty.call`),不用 lodash 之 `get`、`set`、`has`、`pick`、`omit`(含 `.` 或 `[]` 者可解析為路徑,繼承之值亦會取得);以此類名稱為鍵之物件以名稱清單走訪,不用 lodash 之 `each`(名稱為 `length` 而值為非負整數者會被當成陣列,值為 0 時整個走訪略過).
+- 理由:時間戳簿以表名為鍵.表名須能為任意非空字串(只受 R5 對函數名路徑之限制),取得與否須只由該鍵決定.
+- 單一擁有者:`src/pickTables.mjs`(時間戳簿之取值);`src/funcPath.mjs`(函數名之路徑,R5).
+- 盤點:`git grep -nE "lodash-es/(get|set|has|hasIn|pick|omit|unset|update|result|invoke|at|toPath)\.js" -- src`(4 處:Client、Exec、Sync 之 `get`,`funcPath` 之 `toPath`);`git grep -nE "\bget\(" -- src` 之可執行行,第 2 個引數皆為固定之鍵名,其餘為 `Map` 之 `get`.
+- 站點:`pickTables`(已套;伺服端之初始時間戳與變更推播共用);Sync 之 `genTableTags` 檢查(已套,以表名走訪);Exec 之函數查找(已套,R6);`checkFind` 之欄名(已套,以 `Object.keys` 走訪);Sync 之 `kpOrm[表名]`(刻意不套自有鍵之限制:`kpOrm` 可為由原型或存取器提供實體之物件;同為直接取鍵而不解析路徑,取得後另驗其 `on` 為函數,故與 Object.prototype 成員同名而未給實體者照樣拒絕);前端以函數名綁定與取值(刻意不套:函數名本以路徑定位,只沿自有屬性,R5);Exec 合併函數清單之 `each`(刻意不套:其鍵為 `<表>.<方法>` 與 `[sys:…]`,不會為 `length`).
+- 測試:`test/unit-tableNames.test.mjs`.
 
 ### 服務端之檢測原則 D1～D6 之現況(主控 dspec〈服務端之檢測原則〉;2026-12-24)
 

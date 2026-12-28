@@ -273,7 +273,7 @@ describe('unit-addTables', function() {
             ['輸入為陣列', ['tabC'], 'invalid opt: must be a readable object'],
             ['輸入為字串', 'tabC', 'invalid opt: must be a readable object'],
             ['輸入為類別實例', new Klass(), 'invalid opt: must be a readable object'],
-            ['tableNamesExec非陣列', { tableNamesExec: 'tabC' }, 'invalid opt.tableNamesExec: must be an array of non-empty strings'],
+            ['tableNamesExec非陣列', { tableNamesExec: 'tabC' }, 'invalid opt.tableNamesExec: must be an array of non-empty strings when opt.useDbOrm is true'],
             ['tableNamesExec之元素為空字串', { tableNamesExec: ['tabC', ''] }, 'invalid opt.tableNamesExec[1]: must be a non-empty string'],
             ['tableNamesSync非陣列', { tableNamesExec: ['tabC'], tableNamesSync: { 0: 'tabC' } }, 'invalid opt.tableNamesSync: must be an array of non-empty strings'],
             ['tableNamesSync之元素非字串', { tableNamesExec: ['tabC'], tableNamesSync: ['tabC', 5] }, 'invalid opt.tableNamesSync[1]: must be a non-empty string'],
@@ -425,24 +425,6 @@ describe('unit-addTables', function() {
                     return 't'
                 },
             }],
-            'kpOrm之存取器': (msg) => [(kpOrm) => {
-                Object.defineProperty(kpOrm, 'tabC', {
-                    enumerable: true,
-                    configurable: true,
-                    get: () => {
-                        throwMsg(msg)
-                        return evem()
-                    },
-                })
-            }, {}],
-            '實體之on存取器': (msg) => [(kpOrm) => {
-                kpOrm.tabC = {
-                    get on() {
-                        throwMsg(msg)
-                        return () => {}
-                    },
-                }
-            }, {}],
             '通訊物件之on(首次有同步表時註冊)': (msg) => [(kpOrm, s) => {
                 let on = s.on
                 s.on = (...args) => {
@@ -466,6 +448,31 @@ describe('unit-addTables', function() {
                     assert.throws(() => r.s.addTables(kC), { message: expect })
                 }
                 lock.on = false
+            })
+        }
+
+        //kpOrm之實體無法讀取: 對外為固定訊息, 原錯誤只經診斷輸出(R18)
+        let getters = {
+            'kpOrm之存取器': (kpOrm, boom) => Object.defineProperty(kpOrm, 'tabC', { enumerable: true, configurable: true, get: boom }),
+            '實體之on存取器': (kpOrm, boom) => {
+                kpOrm.tabC = Object.defineProperty({}, 'on', { get: boom })
+            },
+        }
+        for (let where of Object.keys(getters)) {
+            it(`${where}拋錯: 拋固定訊息, 原錯誤只交給診斷輸出1則且憑證與近期token以***取代`, async function() {
+                let calls = []
+                let r = mk({ funLog: (...args) => calls.push(args) })
+                assert.deepEqual((await call(r.s, '[sys:getFuncList]', [], 'tk-user-1'))[0], 'resolve') //使該token記為近期所取得者
+                getters[where](r.kpOrm, () => {
+                    throw Object.assign(new Error('connect postgres://admin:pw-9f3c@db.example.com/app failed for tk-user-1'), { code: 'ECONNREFUSED' })
+                })
+                assert.throws(() => r.s.addTables(kC), { message: 'invalid opt.kpOrm[tabC]: must be an EventEmitter' })
+                assert.deepEqual(calls.map((v) => v.slice(0, 2)), [['[w-serv-webdata] can not read opt.kpOrm', { errType: 'Error', errCode: 'ECONNREFUSED' }]])
+                assert.equal(calls[0][2].message, 'connect postgres://***@db.example.com/app failed for ***')
+                assert.deepEqual(r.errs, [])
+                Object.defineProperty(r.kpOrm, 'tabC', { value: evem(), enumerable: true, configurable: true })
+                r.s.addTables(kC) //失敗者未被記為已加入
+                assert.equal(r.kpOrm.tabC.listenerCount('change'), 1)
             })
         }
 
@@ -497,7 +504,7 @@ describe('unit-addTables', function() {
             rs.push(msgOf(kC))
             assert.deepEqual(rs, [
                 'invalid opt: must be a readable object',
-                'invalid opt.tableNamesExec: must be an array of non-empty strings',
+                'invalid opt.tableNamesExec: must be an array of non-empty strings when opt.useDbOrm is true',
                 'invalid opt.genTag: must return a non-empty string',
                 'invalid opt.kpOrm[tabC]: must be an EventEmitter',
                 'kpOrm[tabC] can not listen to change events',
@@ -621,7 +628,7 @@ describe('unit-addTables', function() {
 
         let kC = { tableNamesExec: ['tabC'], tableNamesSync: ['tabC'] }
 
-        //kinds, 難以列舉或描述自有鍵之設定物件: 建構時與addTables須同樣讀到或同樣拋錯, 訊息只差建構時必填之說明(tableNamesExec); [名稱, 包裝, addTables之訊息, 建構時訊息之附加]
+        //kinds, 難以列舉或描述自有鍵之設定物件: 建構時與addTables須同樣讀到或同樣拋錯, 訊息全同; [名稱, 包裝, 訊息(null為照常加入)]
         let boom = () => {
             throw new Error('trap')
         }
@@ -636,13 +643,16 @@ describe('unit-addTables', function() {
             }, null],
             ['描述tableNamesExec即拋錯', (o) => new Proxy(o, {
                 getOwnPropertyDescriptor: (t, k) => k === 'tableNamesExec' ? boom() : Reflect.getOwnPropertyDescriptor(t, k),
-            }), 'invalid opt.tableNamesExec: must be an array of non-empty strings', ' when opt.useDbOrm is true'],
+            }), 'invalid opt.tableNamesExec: must be an array of non-empty strings when opt.useDbOrm is true'],
+            ['tableNamesExec非陣列', (o) => ({ ...o, tableNamesExec: 'tabC' }), 'invalid opt.tableNamesExec: must be an array of non-empty strings when opt.useDbOrm is true'],
+            ['tableNamesExec之元素為空字串', (o) => ({ ...o, tableNamesExec: ['tabC', ''] }), 'invalid opt.tableNamesExec[1]: must be a non-empty string'],
+            ['tableNamesSync非陣列', (o) => ({ ...o, tableNamesSync: 'tabC' }), 'invalid opt.tableNamesSync: must be an array of non-empty strings'],
             ['描述tableNamesSync即拋錯', (o) => new Proxy(o, {
                 getOwnPropertyDescriptor: (t, k) => k === 'tableNamesSync' ? boom() : Reflect.getOwnPropertyDescriptor(t, k),
             }), 'invalid opt.tableNamesSync: must be an array of non-empty strings'],
         ]
 
-        for (let [name, wrap, message, tail = ''] of kinds) {
+        for (let [name, wrap, message] of kinds) {
             for (let debug of [false, true]) {
                 it(`${name}(opt.debug為${debug}): ${message === null ? '照常加入' : '拋錯而狀態不變'}`, async function() {
 
@@ -678,7 +688,7 @@ describe('unit-addTables', function() {
                         assert.deepEqual(await poll(s), [{ mode: 'syncFuncs' }])
                         return
                     }
-                    assert.throws(build, { message: `${message}${tail}` })
+                    assert.throws(build, { message })
                     let a = await snap(r)
                     assert.throws(() => s.addTables(wrap(kC)), { message })
                     assert.deepEqual(await snap(r), a)

@@ -17,7 +17,8 @@ import evEmit from 'wsemi/src/evEmit.mjs'
 import getOptReader from 'wsemi/src/getOptReader.mjs'
 import { getFuncPath, isBindableFuncPath, findFuncPathConflict } from './funcPath.mjs'
 import checkFind from './checkFind.mjs'
-import { readRequired, readList, readNames } from './readOpt.mjs'
+import { readRequired, readList, readNames, readTableNamesExec } from './readOpt.mjs'
+import checkEmitter from './checkEmitter.mjs'
 import callCheck from './callCheck.mjs'
 import parseToken from './parseToken.mjs'
 import parseUserId from './parseUserId.mjs'
@@ -253,11 +254,7 @@ function parseOpt(rd, { tableNames: keyTableNames = 'tableNamesExec', methods: k
     //tableNames, 指定能被呼叫的表名, 各表名需隸屬於ORM, 才能被ORM的泛用接口procCommon處理
     let tableNames = []
     if (useDbOrm) {
-        tableNames = readNames(rd, keyTableNames, {
-            name: 'tableNamesExec',
-            required: true,
-            desc: 'an array of non-empty strings when opt.useDbOrm is true',
-        })
+        tableNames = readTableNamesExec(rd, keyTableNames, true)
     }
 
     //methods, 有給但非陣列(含讀取拋錯)時拋錯, 不可靜默改用預設而開放寫入方法
@@ -317,7 +314,7 @@ function parseOpt(rd, { tableNames: keyTableNames = 'tableNamesExec', methods: k
 function WServWebdataServerExec(instWConverServer, opt = {}) {
 
     //check
-    if (!iseobj(instWConverServer)) {
+    if (!iseobj(instWConverServer) && !checkEmitter(instWConverServer, ['emit', 'on', 'off'])) {
         throw new Error('invalid instWConverServer')
     }
 

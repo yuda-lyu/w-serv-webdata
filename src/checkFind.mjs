@@ -37,8 +37,8 @@ function isScalar(v) {
  * 通過者回傳全新且凍結之複本(只含已驗證之鍵與值，頂層值與$in之元素各只讀取一次)，之後授權與ORM收到者即此複本。通過不代表後端安全：字串值之語意(例如大小寫、數字字串、陣列欄位之包含)由各ORM後端決定。kpFunExt收到之參數未經此檢核，其作者可引用本函數自行把關(例如import checkFind from 'w-serv-webdata/src/checkFind.mjs')。
  *
  * @param {*} find 輸入前端所送之find，可為任意值
- * @param {Object} [opt={}] 輸入設定物件，預設{}
- * @param {Boolean} [opt.requireKey=false] 輸入是否要求至少1個條件，須嚴格等於true才生效，生效時未給與{}以'emptyFind'拒絕(供kpFunExt作者等呼叫端自行限制，例如要求其自訂之刪除函數須至少1個條件；資料通道本身不使用此選項，通道之delAll與後端語意一致，不給條件即刪除全部，須審慎使用、非必要不用，見WServWebdataServer之第10點)，預設false
+ * @param {Object} [opt={}] 輸入設定物件，undefined與null視為未給，預設{}
+ * @param {Boolean} [opt.requireKey=false] 輸入是否要求至少1個條件，須嚴格等於true才生效(其他值與讀取拋錯者視為未給，不影響對find之檢核)，生效時未給與{}以'emptyFind'拒絕(供kpFunExt作者等呼叫端自行限制，例如要求其自訂之刪除函數須至少1個條件；資料通道本身不使用此選項，通道之delAll與後端語意一致，不給條件即刪除全部，須審慎使用、非必要不用，見WServWebdataServer之第10點)，預設false
  * @returns {Object} 通過時回傳{ok:true,find}，find為凍結複本(find未給時為undefined)；不合時回傳{ok:false,reason}，reason為原因碼字串：'notObject'(非一般物件，或檢視時拋錯(例如getter拋錯、已撤銷之Proxy)，本函數不拋出)、'badKey'(鍵不合)、'badOperator'(物件值不是恰含單鍵$in)、'badValue'(值不合)、'badIn'($in不是純量之密集陣列)、'tooManyKeys'(鍵數超過上限)、'tooManyIn'(整個find之$in元素總數超過上限)、'emptyFind'(requireKey生效而無條件)；原因碼不含前端所送之值
  * @example
  *
@@ -71,13 +71,24 @@ function checkFind(find, opt = {}) {
 }
 
 
+//needKey, 是否要求至少1個條件: opt.requireKey須嚴格等於true; opt為null者視為未給, 讀取拋錯者視為無效而取預設(不要求), 不得影響對find之判定
+function needKey(opt) {
+    try {
+        return opt.requireKey === true
+    }
+    catch (err) {
+        return false
+    }
+}
+
+
 //inspect, checkFind之本體
 function inspect(find, opt) {
     let bad = (reason) => ({ ok: false, reason })
 
     //未給
     if (find === undefined) {
-        return opt.requireKey === true ? bad('emptyFind') : { ok: true, find }
+        return needKey(opt) ? bad('emptyFind') : { ok: true, find }
     }
 
     //須為一般物件
@@ -90,7 +101,7 @@ function inspect(find, opt) {
     if (ks.length > MAX_KEYS) {
         return bad('tooManyKeys')
     }
-    if (opt.requireKey === true && ks.length === 0) {
+    if (ks.length === 0 && needKey(opt)) {
         return bad('emptyFind')
     }
 
