@@ -410,32 +410,50 @@ describe('unit-checkFun', function() {
             assert.equal(r.n, 1)
         })
 
-        //依據: 呼叫層之失敗(非使用端函數所拋)一律為can not execute function; 參數個數過多時, 依個數於本套件展開處或wsemi之pm2resolve內拋錯, 兩者之對外結果須相同
-        //何種個數落在何處隨執行環境之堆疊大小而異, 故由少至多逐一呼叫, 每次之結果只可為成功或該固定訊息
-        for (let [func, isTable] of [['tabA.select', true], ['[sys:getTableTags]', false]]) {
-            it(`參數個數由少至過多(${func}): 成功或can not execute function, 失敗者恰1則同名事件, 不當成kpFunExt之錯誤`, async function() {
+        //依據: R15 S7, 參數至多1000個, 超過者於呼叫任何使用端函數之前以固定訊息拒絕, 不發事件(遠端可任意觸發): 過多時呼叫層之堆疊用盡, 其後之檢查即不能得到正確之判定
+        //對所有函數一致, 故含不存在之函數與系統函數; 1000個以內者照常執行, 各參數原樣交給函數
+        let msgMaxArgs = 'invalid input: must be an array with at most 1000 elements'
+        for (let func of ['tabA.select', 'ext', '[sys:getTableTags]', '[sys:getFuncList]', 'nope']) {
+            it(`參數個數之上限(${func}): 1000個以內照常, 超過者一律以固定訊息拒絕, 不呼叫使用端函數、不發事件`, async function() {
                 let { s, errs, calls } = mk()
-                let nOk = 0
-                let nFail = 0
-                for (let n = 20000; n < 300000; n = Math.ceil(n * 1.04)) {
+                for (let n of [1001, 1002, 20000, 62392, 300000]) {
                     let r = await waitReply(sendExec(s, func, new Array(n).fill({})))
-                    let evs = errs.splice(0)
-                    assert.equal(r.n, 1)
-                    if (r.value.state === 'success') {
-                        nOk++
-                        assert.deepEqual(evs, [], `${n}`)
-                        continue
-                    }
-                    nFail++
-                    assert.deepEqual(out(r), fail('can not execute function'), `${n}`)
-                    assert.equal(evs.length, 1, `${n}`)
-                    assert.ok(evs[0].err instanceof RangeError, `${n}`)
-                    assert.deepEqual({ ...evs[0], err: null }, { msg: 'can not execute function', func, err: null }, `${n}`)
+                    assert.deepEqual(out(r), fail(msgMaxArgs), `${n}`)
+                    assert.equal(r.n, 1, `${n}`)
                 }
-                assert.ok(nOk > 0 && nFail > 0, `nOk[${nOk}] nFail[${nFail}]`) //前提: 兩種結果皆有發生
-                assert.deepEqual(nCalls(calls), { user: nOk + nFail, auth: isTable ? nOk : 0, orm: isTable ? nOk : 0, ext: 0 })
+                assert.deepEqual(errs, [])
+                assert.deepEqual(nCalls(calls), { user: 0, auth: 0, orm: 0, ext: 0 })
+
+                let r = await waitReply(sendExec(s, func, new Array(1000).fill({})))
+                assert.equal(r.value.msg === msgMaxArgs, false)
+                assert.equal(r.value.state, func === 'nope' ? 'error' : 'success')
+                assert.deepEqual(errs, [])
+                assert.deepEqual(nCalls(calls), { user: 1, auth: func === 'tabA.select' ? 1 : 0, orm: func === 'tabA.select' ? 1 : 0, ext: func === 'ext' ? 1 : 0 })
+                if (func === 'ext') {
+                    assert.equal(calls.ext[0].length, 1001) //userId與全部參數
+                }
             })
         }
+
+        //依據: 同上; 系統函數執行時拋錯者不是使用端函數之結果, 處置同呼叫層之失敗
+        it('系統函數執行時拋錯: can not execute function, 原錯誤只進error事件(1則), 不當成kpFunExt之錯誤', async function() {
+            let { s, errs, calls } = mk()
+            s.getTableTags = () => {
+                throw new Error('inner detail')
+            }
+            let r = await waitReply(sendExec(s, '[sys:getTableTags]'))
+            assert.deepEqual(out(r), fail('can not execute function'))
+            assert.deepEqual(errs.map(plainErr), [{ msg: 'can not execute function', func: '[sys:getTableTags]', err: errLike('inner detail') }])
+            assert.deepEqual(nCalls(calls), { user: 1, auth: 0, orm: 0, ext: 0 })
+            assert.equal(r.n, 1)
+        })
+
+        it('參數個數之上限先於token以外之檢查: 沒有有效身分者亦得同一訊息, 不反查', async function() {
+            let { s, errs, calls } = mk({ getUserIdByToken: () => Promise.reject('denied') })
+            assert.deepEqual(out(await waitReply(sendExec(s, 'tabA.select', new Array(1001).fill(1), ''))), fail(msgMaxArgs))
+            assert.equal(calls.user.length, 0)
+            assert.deepEqual(errs, [])
+        })
 
     })
 

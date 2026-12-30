@@ -32,7 +32,7 @@ function isScalar(v) {
 /**
  * 檢核資料通道前端所送之find(表操作select、delAll之查詢條件)是否在白名單內
  *
- * 前端所送之find來自不可信之客戶端，資料通道於呼叫authorizeExec與operOrm之前以此函數檢核。白名單為固定集合(最小集)：find為未給(undefined)或一般物件，各鍵為識別字(不為$開頭、不含點號、不為Object.prototype之成員名、不為'prototype'與'length'，長度不超過128，至多64個鍵)，各值為純量(字串不超過1024字元且不含NUL、有限數字、布林，不含null)或恰含單鍵$in之物件(值為純量之陣列)，且整個find之$in元素總數(跨鍵合計)至多1000個。非條件物件(null、陣列、字串、數字、布林、二進位等)、運算子($or、$where、$regex等)、巢狀物件等一律拒絕，不靜默忽略。
+ * 前端所送之find來自不可信之客戶端，資料通道於呼叫authorizeExec與operOrm之前以此函數檢核。白名單為固定集合(最小集)：find為未給(undefined)或一般物件，各鍵為識別字(不為$開頭、不含點號、不為Object.prototype之成員名、不為'prototype'與'length'，長度不超過128個UTF-16碼元，至多64個鍵)，各值為純量(字串不超過1024個UTF-16碼元(JavaScript之length)且不含NUL、有限數字、布林，不含null)或恰含單鍵$in之物件(值為純量之陣列)，且整個find之$in元素總數(跨鍵合計)至多1000個。非條件物件(null、陣列、字串、數字、布林、二進位等)、運算子($or、$where、$regex等)、巢狀物件等一律拒絕，不靜默忽略。
  *
  * 通過者回傳全新且凍結之複本(只含已驗證之鍵與值，頂層值與$in之元素各只讀取一次)，之後授權與ORM收到者即此複本。通過不代表後端安全：字串值之語意(例如大小寫、數字字串、陣列欄位之包含)由各ORM後端決定。kpFunExt收到之參數未經此檢核，其作者可引用本函數自行把關(例如import checkFind from 'w-serv-webdata/src/checkFind.mjs')。
  *

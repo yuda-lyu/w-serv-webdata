@@ -38,6 +38,10 @@ let ownMsg = (s) => {
 const OPT_KEYS = ['getUserIdByToken', 'useDbOrm', 'operOrm', 'tableNames', 'methods', 'authorizeExec', 'kpFunExt', 'sysFuncsPublic', 'checkTimeoutMs', 'kpFunSys', 'isSysPollingActive', 'diag', 'book', 'recvPlanTables']
 
 
+//MAX_ARGS, 每次呼叫之參數個數上限(__sysInputArgs__之元素數), 與checkFind之$in元素總數上限同值
+const MAX_ARGS = 1000
+
+
 //methodsFind, 第1參數為find(查詢條件)之表操作方法, 其input來自不可信之前端, 須先經checkFind白名單檢核
 let methodsFind = ['select', 'delAll']
 
@@ -475,6 +479,13 @@ function WServWebdataServerExec(instWConverServer, opt = {}) {
             return pm //提前離開
         }
 
+        //check, 參數個數之上限(對所有函數), 同先於getUserIdByToken與任何下游, 不發事件(遠端可任意觸發)
+        //why: 各參數展開後佔用呼叫堆疊, 過多時其後之檢查會於堆疊用盡時得到錯誤之判定(例如合法之find被判為notObject), 呼叫亦可能失敗, 其個數隨執行環境而異
+        if (input.length > MAX_ARGS) {
+            pm.resolve({ state: 'error', msg: `invalid input: must be an array with at most ${MAX_ARGS} elements` })
+            return pm //提前離開
+        }
+
         //getUserIdByToken, 限時; 拋錯、reject或逾時皆為拒絕: 非Error之拒絕值成為回應之msg(外來值經own.mask遮罩, 不含應遮罩者原樣), 使用端可藉此回自己之語系鍵; Error(含逾時)代表檢查本身失敗, 對遠端只回固定訊息
         let rUserId = null
         try {
@@ -555,7 +566,7 @@ function WServWebdataServerExec(instWConverServer, opt = {}) {
             return pm //提前離開
         }
 
-        //check, 表操作與系統函數之結果為未標記階段之Error者, 只可能是呼叫層之失敗(參數個數過多時, 展開後之呼叫於pm2resolve內拋錯而成為結果, 不進上方之catch), 處置同上方之catch
+        //check, 表操作與系統函數之結果為未標記階段之Error者, 只可能是呼叫層或系統函數自身之失敗(於pm2resolve內拋錯而成為結果, 不進上方之catch), 處置同上方之catch
         if (r.state === 'error' && isErr(r.msg) && !namesExt.has(func)) {
             pm.resolve({ state: 'error', msg: 'can not execute function' })
             emitErr({ msg: 'can not execute function', func, err: own.err(r.msg) })

@@ -4,6 +4,7 @@ import evem from 'wsemi/src/evem.mjs'
 import WServWebdataServer from '../src/WServWebdataServer.mjs'
 import WServWebdataClient from '../src/WServWebdataClient.mjs'
 import pickTables from '../src/pickTables.mjs'
+import { readNamesLoose } from '../src/readOpt.mjs'
 import { sendExec, sendPoll, waitReply, out, ok, genMk } from './tools/serverHarness.mjs'
 import { linkCtl, genRun } from './tools/clientHarness.mjs'
 
@@ -31,6 +32,16 @@ describe('unit-tableNames', function() {
 
     let mk = genMk(WServWebdataServer, `${fdTmp}/tableTags.json`, cleans)
     let run = genRun(WServWebdataClient, cleans)
+
+    //mkOff, 建構未開啟資料通道(useDbOrm為false)之伺服端; getTags, 前端所得之各表時間戳
+    let mkOff = (optExt) => {
+        return mk({ useDbOrm: false, kpOrm: undefined, operOrm: undefined, tableNamesExec: undefined, methodsExec: undefined, ...optExt })
+    }
+    let getTags = async (s) => {
+        let r = await waitReply(sendExec(s, '[sys:getTableTags]'))
+        assert.equal(r.value.state, 'success')
+        return r.value.msg.data
+    }
 
     //NAMES, 含路徑字元與同Object.prototype成員、陣列屬性之表名; tagsOf, 各表之時間戳
     let NAMES = ['tabA', 'a.b', 'a[0]', 'toString', 'length']
@@ -62,6 +73,31 @@ describe('unit-tableNames', function() {
 
     })
 
+    describe('readNamesLoose', function() {
+
+        //依據: R2, 給錯者視為未給(空陣列), 不拋錯; 呼叫端恆得自有之陣列
+        it('一律回傳新陣列: 有效者為副本, 不是陣列、讀取或走訪即拋錯者為空陣列', function() {
+            let read = (value) => readNamesLoose({ read: (key) => ({ k: value })[key] }, 'k')
+            let names = ['tabA', 'a.b']
+            let r = read(names)
+            assert.deepEqual(r, names)
+            assert.ok(r !== names)
+            let bad = ['tabA']
+            bad[Symbol.iterator] = () => {
+                throw new Error('inner detail')
+            }
+            for (let v of [undefined, null, 'ab', 5, {}, new Set(['tabA']), [], bad]) {
+                assert.deepEqual(read(v), [])
+            }
+            assert.deepEqual(readNamesLoose({
+                read: () => {
+                    throw new Error('inner detail')
+                },
+            }, 'k'), [])
+        })
+
+    })
+
     describe('伺服端', function() {
 
         it('各表名之時間戳與變更推播皆以該表名為鍵: 建構時與執行中加入者', async function() {
@@ -88,6 +124,65 @@ describe('unit-tableNames', function() {
             //建構時即給全部
             let r2 = mk({ kpOrm: Object.fromEntries(NAMES.map((name) => [name, evem()])), tableNamesExec: NAMES, tableNamesSync: NAMES, genTag: () => 'g' })
             assert.deepEqual(out(await waitReply(sendExec(r2.s, '[sys:getTableTags]'))), ok({ mode: 'syncKpTable', data: tagsOf(NAMES, () => 'g') }))
+        })
+
+        it('含路徑字元之表名可操作: 以完整函數名呼叫, operOrm與authorizeExec收到該表名', async function() {
+            let auth = []
+            let { s, errs, calls } = mk({
+                tableNamesExec: ['a.b', 'a[0]'],
+                authorizeExec: (msg) => {
+                    auth.push([msg.tableName, msg.methodName])
+                    return true
+                },
+            })
+            for (let name of ['a.b', 'a[0]']) {
+                assert.deepEqual(out(await waitReply(sendExec(s, `${name}.select`, [{ id: 'x' }]))), ok(['row']), name)
+            }
+            assert.deepEqual(auth, [['a.b', 'select'], ['a[0]', 'select']])
+            assert.deepEqual(calls.orm.map((v) => v.slice(1, 3)), [['a.b', 'select'], ['a[0]', 'select']])
+            assert.deepEqual(errs, [])
+        })
+
+        it('未開啟資料通道時, 同步表名亦以該表名為鍵, 含constructor', async function() {
+            let names = [...NAMES, 'constructor']
+            let { s, errs } = mkOff({ tableNamesSync: names })
+            s.setTableTags(tagsOf([...names, 'tabZ'], (name) => `t-${name}`))
+            assert.deepEqual(await getTags(s), tagsOf(names, (name) => `t-${name}`))
+            assert.deepEqual(errs, [])
+        })
+
+        //useDbOrm為false者不檢查tableNamesSync(R24), 但[sys:getTableTags]之範圍以建構時所給為準
+        it('未開啟資料通道時, tableNamesSync於建構時取副本, 其後改動原陣列不影響', async function() {
+            let names = ['tabA']
+            let { s } = mkOff({ tableNamesSync: names })
+            s.setTableTags({ tabA: 'tA', tabB: 'tB' })
+            names.push('tabB')
+            assert.deepEqual(await getTags(s), { tabA: 'tA' })
+            names.splice(0)
+            assert.deepEqual(await getTags(s), { tabA: 'tA' })
+        })
+
+        it('未開啟資料通道時, tableNamesSync不是陣列者視為未給, 不是非空字串之元素略過, 皆不拋錯', async function() {
+            let tags = { tabA: 'tA', tabB: 'tB', a: 't-a', b: 't-b', 0: 't0', 5: 't5', null: 'tn' }
+            let bad = ['tabA']
+            bad[Symbol.iterator] = () => {
+                throw new Error('inner detail')
+            }
+            let kinds = [
+                ['未給', undefined, {}],
+                ['null', null, {}],
+                ['字串', 'ab', {}],
+                ['物件', { 0: 'tabA', length: 1, x: 'tabB' }, {}],
+                ['Set', new Set(['tabA']), {}],
+                ['走訪即拋錯之陣列', bad, {}],
+                ['元素', ['tabA', '', 5, null, undefined, ['tabB'], Object('tabB'), 'b'], { tabA: 'tA', b: 't-b' }],
+            ]
+            for (let [name, tableNamesSync, r] of kinds) {
+                let { s, errs } = mkOff({ tableNamesSync })
+                s.setTableTags(tags)
+                assert.deepEqual(await getTags(s), r, name)
+                assert.deepEqual(errs, [], name)
+            }
         })
 
         it('表名constructor: 其函數名不能被前端綁定, 建構與加入皆拋同一訊息', function() {

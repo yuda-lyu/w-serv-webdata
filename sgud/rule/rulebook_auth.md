@@ -52,7 +52,7 @@
 - 2026-10-29 起(R18):「原樣」指**不含憑證或 token 者原樣**;含者(網址帳密、password／token 等鍵值、該次請求自己之 token、已反查得身分之 token,見 R18 ⑤)經該次請求之遮罩(`own.mask`／`maskResult`)遮為 `***`;本套件自身之固定詞彙拒絕訊息(`ownMsgs`)不遮;成功之資料不遮.
 - 序列化後前端所見(實測):字串 → 原字串;物件 → 原物件;Error → `'Error: 訊息'`(wsemi `obj2stru8arr.mjs:123-124`);undefined → undefined;null → null.不支援之格式見 D1.
 - 盤點:`git grep -n "pm.resolve(" -- src/WServWebdataServerExec.mjs`.
-- 站點:getUserIdByToken 之 catch(已套);authorizeExec、operOrm 之 catch(buildFuncs,已套);函數呼叫之 pm2resolve(已套);內層 catch(只由參數展開失敗等呼叫層拋錯觸發,回 `can not execute function` 並發事件);表操作與系統函數之結果為未標記階段之 Error 者(參數個數過多時,展開後之呼叫於 pm2resolve 內拋錯而成為結果,不進內層 catch;以 kpFunExt 之函數名快照 `namesExt` 分辨),處置同內層 catch(已套);kpFunExt 之函數遇此情形無從與其自身之 Error 分辨,依③處置(刻意不套);外層 catch(協定鍵取值拋錯等,同上).
+- 站點:getUserIdByToken 之 catch(已套);authorizeExec、operOrm 之 catch(buildFuncs,已套);函數呼叫之 pm2resolve(已套);內層 catch(只由參數展開失敗等呼叫層拋錯觸發,回 `can not execute function` 並發事件);表操作與系統函數之結果為未標記階段之 Error 者(系統函數執行時拋錯等,於 pm2resolve 內拋錯而成為結果,不進內層 catch;以 kpFunExt 之函數名快照 `namesExt` 分辨),處置同內層 catch(已套);kpFunExt 之函數遇此情形無從與其自身之 Error 分辨,依③處置(刻意不套);外層 catch(協定鍵取值拋錯等,同上).
 - 測試:`test/unit-checkFun.test.mjs`(各函數 × Error／非 Error／逾時之回應與事件);〈授權流程〉reject 各型別;〈getUserIdByToken之拒絕〉全部;api tabKey、tabErr、getUserIdByToken.
 
 ### R9 getUserIdByToken 之取值
@@ -71,11 +71,12 @@
   - **S4** 不合者以**字串** `invalid find[<原因碼>]` 拒絕(`Promise.reject`,原因碼:notObject、badKey、badOperator、badValue、badIn、tooManyKeys、tooManyIn;不回顯客戶端值),不呼叫授權函數與 operOrm;**先驗後授權**(授權函數只見白名單形狀,未授權者僅多得到不含資料之 `invalid find[…]`).被拒形狀不發 error 事件、不輸出 log(同 L5;`unit-checkFind` 以 `inst.on('error')` 計數與攔截 console 驗證);日後若加結構化 log,不得含客戶端值.`checkFind` 不拋出:檢視客戶端所送之值時拋錯(getter 拋錯、已撤銷之 Proxy、反射陷阱拋錯,皆非 JSON 可達,供 kpFunExt 作者於行程內傳入任意值之契約)一律以 `notObject` 拒絕.`checkFind` 自己之 `opt` 不在此列(2026-12-28):`opt` 為 `null` 視為未給,`requireKey` 讀取拋錯者取預設(不要求),皆不影響對 find 之判定(`needKey`,find 沒有條件時才讀取).
   - **S5** 通過者交授權函數與 operOrm 之 input 為**全新且凍結**之複本(同一份;頂層值與 `$in` 之元素各只讀一次,故 getter/Proxy 無從在檢核與使用之間換值);授權所見即交給 ORM 者(**ORM 邊界以內**:operOrm 收到同一份;其下 w-serv-orm 之 procOrm 對字串型主鍵之 `id` 條件把有限數字(含 `$in` 元素)轉為字串(`getMapOrm.mjs` 之 `castIdValue`,R-ID-02,文件 `WServOrm.mjs:20`)才交後端,授權函數收到的仍是數字,故依 `id` 判斷之授權函數須以 `String()` 正規化後比較——為 w-serv-orm 既有且有意之正規化,不在本套件處理,README 與 JSDoc 載明).複本為凍結物件:就地修改不生效(嚴格模式下拋 TypeError,非嚴格模式靜默忽略),operOrm 與 w-serv-orm 之 `addFunCheck`、`addFunPreProcessing` 收到之亦為此複本,需補條件須建新物件.
   - **S6** 適用於 methodsExec 中之 `select`、`delAll`,**delAll 與 select 同規則**(未給與 `{}` 放行;`checkFind` 之 `requireKey` 選項保留但**預設關**,供「delAll 須至少 1 個條件」之政策取捨——Q11 已由使用者 2026-10-17 裁示不採: delAll 與後端一致,不給條件即全刪,不另加通道專屬限制,見〈delAll 通道語意〉);其餘方法暫不檢(insert/save/del/mix 之形狀檢核與「未給 methodsExec 之預設改 `['select']`」為破壞性,另立排程第 59 項).
-  - **S7** `__sysInputArgs__` 須為陣列(對所有函數,含 kpFunExt 與系統函數),否則 `{state:'error', msg:'invalid input'}`,不呼叫 getUserIdByToken 與任何下游(原字串被展開成逐字參數,物件/數字/null 以內部錯誤文字回應).
+  - **S7** `__sysInputArgs__` 須為陣列(對所有函數,含 kpFunExt 與系統函數),否則 `{state:'error', msg:'invalid input'}`,不呼叫 getUserIdByToken 與任何下游(原字串被展開成逐字參數,物件/數字/null 以內部錯誤文字回應).元素數(參數個數)至多 1000(`MAX_ARGS`,同 `$in` 元素總數之上限),超過者回 `invalid input: must be an array with at most 1000 elements`(2026-12-30),同樣先於 getUserIdByToken 與任何下游,不發事件(遠端可任意觸發).
+    - 理由:各參數展開於呼叫堆疊,個數接近堆疊上限時,其後之檢查於堆疊用盡時得到錯誤之判定(實測:合法之 find 被 `checkFind` 之 catch 判為 `notObject`),且交界隨執行環境與編譯狀態移動,不能以個別 catch 分辨.故於展開之前以固定個數拒絕,不在各檢查函數內補救.
   - **S8** 第 1 參數之後之參數不交給授權函數與 operOrm(D3,維持丟棄,不拒絕).
 - 理由:run02 審查以真 HTTP 經本套件、真 w-serv-orm、五個真後端實送 87 案(435 格),最小白名單外 63 案通道拒收 0.MongoDB 後端會執行客戶端字串 `$where`/`$function`(delAll `{$where:'true'}` 刪 3/3 列);mingo 系 `$regex`/`$expr` 被接受;`$in` 與深度巢狀為同步阻塞成本;`length` 使條件消失.授權函數若依 input 判斷,則「授權所見」須等於「ORM 所收」才有意義,故以凍結複本取代.白名單**不統一各後端語意**(陣列欄位包含、數字字串、大小寫由各後端決定,dspec 一),授權函數若以嚴格字串比對 input 須知此差異.
 - 單一擁有者:`src/checkFind.mjs`(純函數,回傳 `{ok, find|reason}`,常數 `MAX_KEYS`、`MAX_KEY_LEN`、`MAX_STR`、`MAX_IN`、`REG_KEY`、`KEYS_DENY` 隨檔匯出;可由 `w-serv-webdata/src/checkFind.mjs` 引用,供 kpFunExt 作者重用,Q12);`src/WServWebdataServerExec.mjs` 之 `methodsFind`、buildFuncs 函數首段(S4–S6)、execFun 於 `input = input.__sysInputArgs__` 之後(S7).
-- 盤點:`git grep -n "checkFind\|methodsFind" -- src`(Exec 內:import 1、`methodsFind` 宣告 1、buildFuncs 內 `includes` 與呼叫各 1);`git grep -n "operOrm(" -- src`(仍只 1 處,其前依序為 find 類方法之 checkFind 與 authorizeExec);`git grep -n "Array.isArray(input)" -- src/WServWebdataServerExec.mjs`(S7,1 處);`git grep -n "invalid find\[" -- src`(S4 組字,1 處);`git grep -n "\.\.\.input" -- src/WServWebdataServerExec.mjs`(展開處只在 S7 之後).
+- 盤點:`git grep -n "checkFind\|methodsFind" -- src`(Exec 內:import 1、`methodsFind` 宣告 1、buildFuncs 內 `includes` 與呼叫各 1);`git grep -n "operOrm(" -- src`(仍只 1 處,其前依序為 find 類方法之 checkFind 與 authorizeExec);`git grep -n -e "Array.isArray(input)" -e "MAX_ARGS" -- src/WServWebdataServerExec.mjs`(S7,型別 1 處、個數之宣告 1 與使用 2);`git grep -n "invalid find\[" -- src`(S4 組字,1 處);`git grep -n "\.\.\.input" -- src/WServWebdataServerExec.mjs`(展開處只在 S7 之後).
 - 站點全集與判準:
   - select、delAll(已套).
   - insert、save、del、mix(刻意不套:Q8,下游只開 select、w-serv-orm 已檢各列須為物件;形狀檢核與預設值改動排程第 59 項;測試以行為鎖定標註).
@@ -113,7 +114,7 @@
     - 不靠事件之理由:收到 `clientLeave` 時該 clientId 可能已由原身分重新進入;使用端先註冊之監聽拋錯時本套件收不到.
     - 前端身分改變而 clientId 未變者被拒至舊綁定解除,時間見 D4.
   - ⑤execFun 對 `[sys:polling]`:廣播運作中**只略過**(不回應,且不可回傳 pm:async 函數回傳 pm 會跟隨其狀態,廣播 `pm.reject` 時 execute 監聽器之 catch 會多發一則 error);廣播已停止(包裝後之 clearBroadcast 已呼叫)或未建構(單獨建構 Exec)回 `{state:'error', msg:'invalid token'}`,不反查(L16).
-  - ⑥前端:`WServWebdataClient` 把 `getToken` 交給 w-serv-broadcast 前端(`new WServBroadcastClient(inst, { getToken, tokenTimeoutMs })`),輪詢每輪呼叫並放於 `__sysToken__`;不加停止閘門(輪詢之生命週期依 w-serv-broadcast,R14 ⑥:只 clearSync 時輪詢續行而仍帶 token).
+  - ⑥前端:`WServWebdataClient` 把 `getToken`(經 `genPollToken` 包裝,R59)交給 w-serv-broadcast 前端(`new WServBroadcastClient(inst, { getToken, tokenTimeoutMs })`),輪詢每輪呼叫並放於 `__sysToken__`;不加停止閘門(輪詢之生命週期依 w-serv-broadcast,R14 ⑥:只 clearSync 時輪詢續行而仍帶 token).
   - ⑦伺服端 `clearBroadcast` 為包裝:先 `gate.stop()`(解除綁定、結束在途之反查與其時限計時器),再呼叫廣播之 clearBroadcast;建構之執行期異常之 catch 亦經之.本套件**不於事件物件掛 `clientEnter`、`clientLeave` 監聽**.
 - 單一擁有者:`src/genPollingGate.mjs`(鉤子、綁定、解除、停止);`src/WServWebdataServer.mjs`(接線、`hasClient` 之交付、clearBroadcast 包裝);Exec(略過,`isSysPollingActive` 內部選項);Client(getToken 交付).
 - 盤點:`git grep -n "verifyPolling\|genPollingGate\|isSysPollingActive\|hasClient" -- src`;`git grep -n "on('client" -- src`(應為 0);`git grep -n "sys:polling" -- src`;`git grep -n "new WServBroadcast" -- src`(Server 傳 verifyPolling、Client 傳 getToken,各 1 處).
@@ -164,9 +165,9 @@
 |---|---|
 | `clientId` 綁定表(`genPollingGate`) | 只由放行之輪詢建立;滿 10 秒而不在線者於他身分輪詢、或建立新綁定時清理(R17 ④),故不無限累積,大小隨在線數(`maxClients`)與近期放行之筆數,非固定值 |
 | 在途之反查(`genPollingGate` 之 `stops`) | 每筆至多等 `checkTimeoutMs`(R26),結束即移除;停止時全部結束 |
-| token 紀錄簿(遮罩用,`genTokenBook`) | 近期 128 個＋進行中請求之 token;每個至多 16384 字,過長者於反查之前拒絕(`parseToken`).伺服端只收反查得非空身分者(R18 ⑤):未通過者不留下任何狀態,亦不使共用之遮罩器重建 |
+| token 紀錄簿(遮罩用,`genTokenBook`) | 近期 128 個＋進行中請求之 token;每個至多 16384 個 UTF-16 碼元(`length`),過長者於反查之前拒絕(`parseToken`).伺服端只收反查得非空身分者(R18 ⑤):未通過者不留下任何狀態,亦不使共用之遮罩器重建 |
 | 在線判定之次數(逐一查詢滿 10 秒之綁定) | 兩次判定至少相隔 1 秒(R17 ④) |
-| error 事件 | 函數不存在、token 過長等遠端可任意觸發且無診斷價值者不發事件;滿額由下層彙總 |
+| error 事件 | 函數不存在、token 過長、參數過多等遠端可任意觸發且無診斷價值者不發事件;滿額由下層彙總 |
 | 在線清單與廣播佇列 | 下層(`maxClients`) |
 
 - 理由(token 長度):每次請求皆以該 token 建遮罩並可能記入紀錄簿,其成本隨長度而增;上限與下層對輪詢 token 字串之上限同值.
@@ -187,6 +188,7 @@
 - 單一擁有者:`src/pickTables.mjs`(時間戳簿之取值);`src/funcPath.mjs`(函數名之路徑,R5).
 - 盤點:`git grep -nE "lodash-es/(get|set|has|hasIn|pick|omit|unset|update|result|invoke|at|toPath)\.js" -- src`(4 處:Client、Exec、Sync 之 `get`,`funcPath` 之 `toPath`);`git grep -nE "\bget\(" -- src` 之可執行行,第 2 個引數皆為固定之鍵名,其餘為 `Map` 之 `get`.
 - 站點:`pickTables`(已套;伺服端之初始時間戳與變更推播共用);Sync 之 `genTableTags` 檢查(已套,以表名走訪);Exec 之函數查找(已套,R6);`checkFind` 之欄名(已套,以 `Object.keys` 走訪);Sync 之 `kpOrm[表名]`(刻意不套自有鍵之限制:`kpOrm` 可為由原型或存取器提供實體之物件;同為直接取鍵而不解析路徑,取得後另驗其 `on` 為函數,故與 Object.prototype 成員同名而未給實體者照樣拒絕);前端以函數名綁定與取值(刻意不套:函數名本以路徑定位,只沿自有屬性,R5);Exec 合併函數清單之 `each`(刻意不套:其鍵為 `<表>.<方法>` 與 `[sys:…]`,不會為 `length`).
+- 表名含 `.`、`[]` 而與函數名之分段相衝者,建構時即拋固定訊息(R5):同時給 `a` 與 `a.select`,或同時給 `a.b` 與 `a[b]` 者 `… conflicts with …`;任一段為 `constructor` 等者 `… can not be bound by the client`;`kpFunExt` 之頂層名為表名之第一段者 `… conflicts with the table operations of table[…]`.未開啟資料通道者表名不成為函數名,不受此限.
 - 測試:`test/unit-tableNames.test.mjs`.
 
 ### 服務端之檢測原則 D1～D6 之現況(主控 dspec〈服務端之檢測原則〉;2026-12-24)

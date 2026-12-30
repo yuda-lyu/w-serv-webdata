@@ -3,7 +3,7 @@ import isarr from 'wsemi/src/isarr.mjs'
 import isestr from 'wsemi/src/isestr.mjs'
 
 
-//本檔為嚴格之鍵(給了而無效即拒絕)之共用讀法, rd皆為wsemi之getOptReader所建之讀取器; 訊息只含鍵名、索引與程式常數, 不含傳入之值
+//本檔為嚴格之鍵(給了而無效即拒絕)與名稱清單之共用讀法, rd皆為wsemi之getOptReader所建之讀取器; 訊息只含鍵名、索引與程式常數, 不含傳入之值
 
 
 /**
@@ -80,6 +80,24 @@ function readNames(rd, key, cfg = {}) {
 
 
 /**
+ * 讀取名稱陣列之鍵, 給錯者不拋錯: 不是陣列、讀取或複製拋錯者視為未給, 不是非空字串之元素略過
+ *
+ * @param {Function} rd 輸入選項讀取器
+ * @param {String} key 輸入鍵名
+ * @returns {Array} 回傳陣列之複本(其後外部修改原陣列不影響), 未給時為空陣列
+ */
+function readNamesLoose(rd, key) {
+    try {
+        let v = rd.read(key) //讀取拋錯者得undefined
+        return isarr(v) ? [...v].filter(isestr) : []
+    }
+    catch (err) {
+        return []
+    }
+}
+
+
+/**
  * 讀取可被操作之表名清單(建構時、直接建構Exec時與執行中加入資料表時共用): 訊息恆以對外參數名tableNamesExec, 且三處全同
  *
  * @param {Function} rd 輸入選項讀取器
@@ -96,4 +114,4 @@ function readTableNamesExec(rd, key, required) {
 }
 
 
-export { readRequired, readList, readNames, readTableNamesExec }
+export { readRequired, readList, readNames, readNamesLoose, readTableNamesExec }

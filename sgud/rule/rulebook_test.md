@@ -77,7 +77,7 @@
 | `test/unit-checkFind.test.mjs` | checkFind(純函數) | 21 | R15 S1、S2、S3(含 `$in` 元素總數合計上限)、S4(`opt` 為 `null` 或讀取拋錯)、S5、S6(requireKey) |
 | 同上 | 資料通道(evem,不開網路) | 14 | R15 S4～S8、R1(先驗後授權、既有拒絕語意不變) |
 | `test/unit-checkEmitter.test.mjs` | 通訊物件之判定:判定函數本身(收、拒、只檢查所列名稱)、伺服端(不提示、直接使用、改用 evem、拋固定訊息)、前端(可呼叫、不因沒有自有鍵被拒、兩種訊息之分界)、直接建構(含有自有鍵者照舊可用) | 12 | R57、R12 ⓪ |
-| `test/unit-tableNames.test.mjs` | 表名 `a.b`、`a[0]`、`toString`、`length`、`constructor` 之時間戳(伺服端回應、變更推播、前端端到端),沒有該自有鍵者不取得,`genTag` 之回傳檢查 | 7 | R58、R5 |
+| `test/unit-tableNames.test.mjs` | 表名 `a.b`、`a[0]`、`toString`、`length`、`constructor` 之時間戳(伺服端回應、變更推播、前端端到端),沒有該自有鍵者不取得,`genTag` 之回傳檢查;含路徑字元之表名之表操作;`useDbOrm` 為 `false` 時 `tableNamesSync` 之副本與給錯者 | 12 | R58、R5、R2 |
 | `test/api-checkFind.test.mjs` | (真 HTTP,埠 9002,真 w-orm-lowdb;自寫客戶端直送加官方客戶端 `$fapi`) | 14 | R15 S1～S8、D2、D3 |
 | `test/unit-sysFuncs.test.mjs` | R16 系統函數之身分關卡(evem,不開網路) | 15 | R16(含預設三者公開、嚴格設定、預設 getUserIdByToken、舊前端元件相容、falsy 拒絕值) |
 | 同上 | R17 輪詢之身分關卡 | 7 | R17 ①②⑤、R16 |
@@ -87,8 +87,10 @@
 | `test/unit-diagcorpus.test.mjs` | wsemi 共用語料 `_diagCases` 之適用子集(T01、T07、K01、K09、V02、E01、E07、P01、S07、C01、R01、R04×2、O15) | 14 | R18(形態類案;不適用案與理由見檔頭) |
 | `test/unit-unreadable.test.mjs` | 不可讀之值(R20):getUserIdByToken 回傳、輪詢關卡、kpOrm、前端 `$fapi` 末參數與 token、建構後才不可讀之回調、設定站點之失敗通道(伺服端、前端;建構失敗不遺留 interval) | 25 | R20(站點表 #3、4、6～14;敵意值集 `test/tools/unreadable.mjs`) |
 | `test/unit-callbackFun.test.mjs` | 函數之判定(R21):判定本身、前端與伺服端函數站點之收拒、停止時移除監聽、onTrace、`$fapi` 末參數、同步 select 被替換、敵意值前提 | 19 | R21(逐站點);建構案經 `test/tools/buildTracked.mjs` |
-| `test/unit-checkFun.test.mjs` | 檢查函數之時限、反查結果之型別、使用端函數拋出 Error、對遠端之固定訊息、token 之長度上限、輪詢關卡之新選項皆未給、參數個數由少至過多、error 事件之 8 個站點之先後與站點全集、以已撤銷之 Proxy 拒絕 | 113 | R26、R9、R8、R7、R6、R29 |
+| `test/unit-checkFun.test.mjs` | 檢查函數之時限、反查結果之型別、使用端函數拋出 Error、對遠端之固定訊息、token 之長度上限、輪詢關卡之新選項皆未給、參數個數之上限、系統函數執行時拋錯、error 事件之 8 個站點之先後與站點全集、以已撤銷之 Proxy 拒絕 | 118 | R26、R9、R8、R7、R6、R29 |
 | `test/unit-pollingBind.test.mjs` | 綁定之建立與解除(廣播為真正者,假時鐘)、匿名改綁、關卡單元(注入 hasClient、系統時間往回調、反查結束後不留紀錄、有身分者之反查較慢)、同時在線數上限 | 53 | R17 ③④⑦、R29 |
+| `test/unit-pollToken.test.mjs` | `cvToken`(各種值)、`genPollToken`(同一個尚未完成之 Promise 1,000 輪只等候 1 次、已完成者與換成另一個者照常、被拒絕者) | 6 | R59 |
+| `test/unit-clientToken.test.mjs` | 前端送出之 token:輪詢與其他請求相同(各種值,直接回傳與以 Promise 回傳)、等候登入期間只等候 1 次、數字之遮罩、`opt.debug` 之提示 | 7 | R59、R18 ⑤ |
 | `test/unit-startupNotice.test.mjs` | 未給 getUserIdByToken 之提示:則數、出口、給了者與建構失敗者 0 則 | 9 | R27 |
 | `test/unit-genTag.test.mjs` | 建構完成後之 genTag:拋錯、回傳非非空字串、回傳 Promise 時照常推播並發 error 事件 | 10 | R2(執行期之 genTag) |
 | `test/unit-clientHook.test.mjs` | 前端回調之非同步拒絕(運作中、停止後)、取資料失敗之訊息、建構途中拋錯之收尾 | 25 | R12 ③④、R13 ⑤ |
@@ -99,7 +101,7 @@
 | `test/api-diaglog.test.mjs` | (真 HTTP,埠 9008~9011;連線全程擷取本行程 console) | 4 | R18(預設／funLog／logDetail 三組;同步與 `$fapi` 結果不變;X62 遠端 msg 不含密碼與 token) |
 | `test/api-sysFuncs.test.mjs` | (真 HTTP,埠 9003~9007,見 R11 埠表) | 14 | R16、R17(輪詢實際帶 token;嚴格設定下持標頭 token 之匿名者、他人身分與舊前端元件被拒;sso 型三者/預設可綁定、嚴格設定不綁定;perm 型預設下新、舊前端元件皆可綁定同步) |
 
-輔助(不帶 `.test.`):`test/tools/clientHarness.mjs`(前端測試共用之 `sleep`、`hookNames`、`extraHooks`、`zeros`、`genRun`、`linkCtl`、`linkSig`;2026-10-24 起 `genRun` 之 `nToken` 於通訊物件見 `[sys:polling]` 時扣回——w-serv-broadcast 1.1.11 前端輪詢每輪亦呼叫 getToken,`nToken` 只計本套件自身與使用端之請求,各〈停止〉測試之語意不變;`linkCtl` 另回傳 `inputs`〔與 `sent` 同序之輸入〕)、`test/tools/clientStopChild.mjs`(真 HTTP 停止測試之前端子行程)、`test/tools/firstPollScenario.mjs`(R22 之情境:真 Server＋真 Client 經記憶體假通訊層相連)、`test/tools/serverHarness.mjs`(伺服端測試共用;`waitReply` 另斷言該次回應先於其 error 事件,R8)、`test/tools/tagDef.mjs`(內建時間戳之格式)、`test/tools/execCount.mjs`(另載入一份 Exec 以計次只含自己 token 之遮罩之建立,R18 ⑤).
+輔助(不帶 `.test.`):`test/tools/clientHarness.mjs`(前端測試共用之 `sleep`、`hookNames`、`extraHooks`、`zeros`、`genRun`、`linkCtl`、`linkSig`;token 之各種值與可控之 Promise 在 `test/tools/tokenKinds.mjs`;2026-10-24 起 `genRun` 之 `nToken` 於通訊物件見 `[sys:polling]` 時扣回——w-serv-broadcast 1.1.11 前端輪詢每輪亦呼叫 getToken,`nToken` 只計本套件自身與使用端之請求,各〈停止〉測試之語意不變;`linkCtl` 另回傳 `inputs`〔與 `sent` 同序之輸入〕)、`test/tools/clientStopChild.mjs`(真 HTTP 停止測試之前端子行程)、`test/tools/firstPollScenario.mjs`(R22 之情境:真 Server＋真 Client 經記憶體假通訊層相連)、`test/tools/serverHarness.mjs`(伺服端測試共用;`waitReply` 另斷言該次回應先於其 error 事件,R8)、`test/tools/tagDef.mjs`(內建時間戳之格式)、`test/tools/execCount.mjs`(另載入一份 Exec 以計次只含自己 token 之遮罩之建立,R18 ⑤).
 
 2026-10-13:`npm test` 80 passing(配合 w-sync-webdata 1.1.7 與 w-serv-broadcast 1.1.7 後).
 2026-10-13(第六輪):`npm test` 95 passing(配合 w-serv-broadcast 1.1.8、w-conver-hapi 2.1.7、w-package-tools 1.1.17、wsemi 1.9.14 與前端停止之修正後).真 HTTP 之停止驗收原不入 `npm test`(子行程量測行程結束時間,每情境約 3～14 秒),作法見 E25.
@@ -124,3 +126,5 @@
 2026-12-25(同上版本;因待重取而做之重取不重抓未失敗之表、連續未完成者遞減):受影響之 21 個測試檔逐檔單獨執行合計 556 passing、0 failing、0 pending(`unit-*` 14 檔 506、`api-*` 7 檔 50,後者於複本以只綁 `127.0.0.1` 之方式執行);其餘 12 檔只涉及伺服端,本項未改伺服端,未重跑.最終測試配本項改動前之 `src`:紅 `unit-clientReloadPace` 20／35、`unit-clientReload` 1／61(改寫之案),綠者為對照(維持不變之行為).變異 59 項:首輪存活 8 項,補案後 57 項被抓,2 項等價——全部完成時不另歸零(未完成之集合已空,下一次未完成必為新項目而歸零)、取資料時不比時間戳(時間戳不同之表於交付時已刪除,且 w-sync-webdata 對同一時刻之同表請求只派發最新者).隨機傳輸失敗之情境 7 種各 150 組,前端最終資料皆與伺服端一致;正常情形之隨機情境 150 組,請求與已發布之 1.1.103 逐則相同.六表共用頻寬而只失敗一次之模擬:改動前於觀察期內有一表未取得、送出 348 次,改動後 21 秒取得全部、送出 7 次(無失敗時為 21 秒、6 次).一表需 20 秒、另一表持續失敗 5 分鐘:較慢之表由送出 11 次改為 1 次,被拒絕之表由 150 次改為 1 次,失敗之表由 150 次改為 10 次.`unit-clientReloadPace`、`unit-clientReload` 另各重跑 20 次,皆 0 failing.
 
 2026-12-25(同上版本;須重取之表由單一旗標改為逐表標記):受影響之 21 個測試檔逐檔單獨執行合計 573 passing、0 failing、0 pending(`unit-*` 14 檔 523、`api-*` 7 檔 50,後者於複本以只綁 `127.0.0.1` 之方式執行);其餘 12 檔只涉及伺服端,本項未改伺服端,未重跑.最終測試配本項改動前之 `src`:紅 `unit-clientReloadPace` 9／52(皆為新增或改寫之案),其餘匯入前端而另跑之 5 檔皆不轉紅;綠者為對照(維持不變之行為).變異 72 項:首輪存活 5 項,補 2 案後 69 項被抓,3 項等價——全部完成時不另歸零、取資料時不比時間戳(理由同上一段)、首次連線不經標記(其時尚無已送出者);等價者另以隨機劇情 120 組逐則比對請求、回覆與事件,不同 0(同一比對對「再送出不解除標記」有 34 組不同;該劇情不含再次連線).獨立參考模型 2000 組(其中 1000 組含取時間戳被拒絕),各次交付之表與模型不符 0(另有 2 組多做一次函數清單與時間戳之請求而未重送任何表,改動前之 `src` 於此 2 組亦然);同一模型對改動前之 `src` 60 組中有 24 組不符.隨機傳輸失敗之情境 7 種各 150 組,前端最終資料皆與伺服端一致;正常情形之隨機情境 150 組,請求與已發布之 1.1.103 逐則相同.六表共用頻寬之模擬,取得全部表之時刻與逾時次數:首次取時間戳未得到回覆而同一次輪詢另有廣播者,改動前 149 秒、48 次,改動後 23 秒、0 次(1.1.103 為 23 秒);首次取時間戳被拒絕、其後一次取資料未得到回覆者,改動前 153 秒、44 次,改動後 25 秒、0 次(1.1.103 為 22 秒而該表未取得).不在此限:各表下載期間另收到時間戳廣播者,w-sync-webdata 對未推進之表一律重新取資料,同一模擬中首次取時間戳未得到回覆者改動前後皆為 151 秒、48 次(1.1.103 該次未再取時間戳,廣播時才首次取資料,為 25 秒);首次即取得時間戳者,1.1.103 於觀察期 30 分鐘內一表都未取得,本版為 151 秒.`unit-clientReloadPace`、`unit-clientReload` 另各重跑 20 次,皆 0 failing.
+
+2026-12-30(配合 w-serv-broadcast 1.1.95、w-sync-webdata 1.1.81、wsemi 1.9.131;R2、R15 S7、R59):全套 `npm test` 1032 passing、0 failing、0 pending(37 個測試檔).最終測試配改前之 `src`:紅 `unit-clientToken` 6／7、`unit-tableNames` 2／11、`unit-checkFun` 6／118;綠者為對照(跨執行環境之 Promise、含路徑字元之表名之表操作、`constructor` 之時間戳、系統函數執行時拋錯)與未改之案.機械變異須選 `unit-pollToken`、`unit-clientToken`、`unit-tableNames`、`unit-checkFun`、`unit-diaglog`、`unit-optDefaults`,並加 `unit-callbackFun`(送出之參數)與 `unit-addTables`(建構時沒有同步表).

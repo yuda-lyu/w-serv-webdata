@@ -9,7 +9,7 @@ import WServWebdataServer from '../src/WServWebdataServer.mjs'
 import WServWebdataClient from '../src/WServWebdataClient.mjs'
 import { checkOptLog, genDiag } from '../src/genDiag.mjs'
 import genTokenBook from '../src/genTokenBook.mjs'
-import { genTracer, flush, drain } from './tools/tracer.mjs'
+import { genTracer, drain } from './tools/tracer.mjs'
 import { hookNames, genRun, linkCtl } from './tools/clientHarness.mjs'
 
 
@@ -996,14 +996,15 @@ describe('unit-diaglog', function() {
 
     describe('genTokenBook: 近期token與進行中請求之token', function() {
 
-        it('至多記住最近128個、包裝字串取值、非字串與空字串不記錄; watch原樣交還', async function() {
+        it('至多記住最近128個、包裝字串取值、有限數字取其文字、其他值與空字串不記錄', function() {
             let b = genTokenBook()
             for (let i = 0; i < 200; i++) {
                 b.note(`tk-${i}`)
             }
             b.note('')
-            b.note(5)
-            b.note(null)
+            for (let v of [NaN, Infinity, null, undefined, true, {}, ['tk-0']]) {
+                b.note(v)
+            }
             b.note(new String('boxed'))
             b.note(vm.runInNewContext('new String("realm-boxed")')) //跨realm之包裝字串
             b.note('tk-199')
@@ -1022,30 +1023,14 @@ describe('unit-diaglog', function() {
             assert.strict.equal(b3.tokens.includes('STABLE'), true)
             assert.strict.equal(b3.tokens.includes('o-0'), false)
             assert.strict.equal(b3.tokens.at(-1), 'NEWEST')
-            //watch: 一律原樣交還同一值(不包裝、不延後); 字串直接記錄, 原生promise另附記錄用之分支(解出後記錄), 其他物件不記錄也不呼叫其then
+            //有限數字為可送出之token(見cvToken), 記錄送出之文字; 同值之字串視為同一個
             let b2 = genTokenBook()
-            assert.strict.equal(b2.watch('plain'), 'plain')
-            let obj = { x: 1 }
-            assert.strict.equal(b2.watch(obj), obj)
-            let pm = Promise.resolve('pm')
-            assert.strict.equal(b2.watch(pm), pm)
-            await pm
-            await flush() //記錄用分支於解出後之微任務執行
-            let nThen = 0
-            let th = {
-                then(resolve) {
-                    nThen++
-                    resolve('th')
-                },
-            }
-            assert.strict.equal(b2.watch(th), th)
-            await flush() //若有額外之then呼叫, 亦於微任務內發生
-            assert.strict.equal(nThen, 0, '非原生promise之thenable不被觸發then')
-            assert.strict.deepEqual(b2.tokens, ['plain', 'pm'])
-            let rj = Promise.reject(new Error('R'))
-            assert.strict.equal(b2.watch(rj), rj)
-            await assert.rejects(() => rj, { message: 'R' })
-            assert.strict.deepEqual(b2.tokens, ['plain', 'pm'])
+            let release = b2.hold(5)
+            b2.note('5')
+            assert.strict.deepEqual([b2.tokens, b2.list()], [['5'], ['5']])
+            release()
+            b2.note(-1.5)
+            assert.strict.deepEqual(b2.tokens, ['5', '-1.5'])
         })
 
         //X54(設計diag-run01 §6.10): 進行中請求之token保留至請求結束, 不被近期128個之上限淘汰

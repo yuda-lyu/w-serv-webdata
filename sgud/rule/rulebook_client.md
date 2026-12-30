@@ -94,3 +94,17 @@
 - 單一擁有者:`src/WServWebdataClient.mjs` 之 `waitToken`.
 - 盤點:`git grep -n "tokenTimeoutMs\|waitToken(" -- src/WServWebdataClient.mjs`.
 - 測試:`test/unit-tokenTimeout.test.mjs`、`test/unit-optDefaults.test.mjs`.
+
+### R59 前端之 token:可送出之值與輪詢之等候(2026-12-30)
+
+- 規則:
+  - ①`getToken` 所得之值(Promise 者為其結果)只由 `cvToken` 轉為送出之 token:字串原樣,有限數字為其文字(同伺服端 `parseToken` 之結果),其餘為空字串.**輪詢與其他請求送出者恆相同**:下層對非字串一律送空字串,故交給它之前先轉換.
+  - ②是否等候,兩條路徑同以 wsemi `ispm` 判定:不是 Promise 而有 `then` 之物件不等候,視為沒有 token.
+  - ③給了而不可送出之值於 `opt.debug: true` 時提示一次(`rd.warn`,不含值);`undefined`、`null` 為沒有 token 之正常表示(例如尚未登入),不提示.
+  - ④遮罩:`book` 以轉換前之值記錄,`toStr` 取其送出之文字;包裝字串不送出而仍記錄其字串值.
+  - ⑤輪詢對**同一個尚未完成之 Promise 只等候一次**(`genPollToken`):其後各輪接手其結果,不在該 Promise 上再掛處理;換成另一個 Promise,或該 Promise 已完成者,照常等候.每輪各得自己之 Promise,故下層逐輪所掛者亦不累積.前提:下層之輪詢不重疊(前一輪未結束時略過),被接手之輪必已逾時.
+- 理由:等候登入之前端每約 2 秒一輪,於同一個 Promise 上逐輪加掛者隨等候時間無限增加.
+- 單一擁有者:`src/cvToken.mjs`、`src/genPollToken.mjs`;提示與接線在 `src/WServWebdataClient.mjs` 之 `toToken`.
+- 盤點:`git grep -n "getToken()" -- src`(可執行者 2 處:genPollToken、executeShell);`git grep -n -e "toToken(" -e "cvToken(" -- src`.
+- 站點:輪詢(已套);executeShell(①～④已套;⑤刻意不套:每次請求各等候一次,次數等於請求數,且等候期間輪詢不成功而不會自動再取,R33);伺服端 `callCheck`(刻意不套:每次請求各呼叫一次使用端函數,有時限).
+- 測試:`test/unit-pollToken.test.mjs`(兩個內部函數)、`test/unit-clientToken.test.mjs`(前端元件).

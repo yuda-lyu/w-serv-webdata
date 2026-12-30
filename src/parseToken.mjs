@@ -8,7 +8,7 @@ const TOKEN_LEN_MAX = 16384
 /**
  * 取得請求所帶token(固定鍵__sysToken__之值)之字串並檢查長度, 供資料通道(Exec)與輪詢關卡(genPollingGate)共用
  *
- * 非字串者以cstr轉換後計長度; 超過16384字者為不合, 呼叫端須於記錄token與反查身分之前拒絕
+ * 非字串者以cstr轉換後計長度; 超過16384個UTF-16碼元(length)者為不合, 呼叫端須於記錄token與反查身分之前拒絕
  *
  * @param {*} v 輸入固定鍵__sysToken__之值
  * @returns {Object} 回傳{ ok, token }: ok為長度是否在上限之內, token為轉換後之字串(不合者為空字串)

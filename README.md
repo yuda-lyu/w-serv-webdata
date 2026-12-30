@@ -41,13 +41,15 @@ An operator for data control and synchronization between nodejs and browser.
 
 ## Data channel: find whitelist
 資料通道(`useDbOrm: true`)開放表操作給前端時，`select`、`delAll` 之 find(前端所送第1個參數，即查詢條件)來自不可信之客戶端，於呼叫 `authorizeExec` 與 `operOrm` 之前先經固定之白名單檢核(不提供放寬之設定)：
-* find 須為未給或一般物件；各鍵須為識別字(Unicode 字母、組合符號、數字、底線，非數字開頭，長度不超過 128，至多 64 個鍵)，故以 `$` 開頭、含點號、為 `Object.prototype` 之成員名(例如 `__proto__`、`constructor`)、為 `prototype` 或 `length`(暫行)之鍵皆不可。
-* 各值須為純量(字串不超過 1024 字元且不含 NUL、有限數字、布林，不含 `null`)，或恰含單鍵 `$in` 之物件(值為純量之陣列)，且整個 find 之 `$in` 元素總數(跨鍵合計，非逐鍵)至多 1000 個，超過以 `invalid find[tooManyIn]` 拒絕。
+* find 須為未給或一般物件；各鍵須為識別字(Unicode 字母、組合符號、數字、底線，非數字開頭，長度不超過 128 個 UTF-16 碼元，至多 64 個鍵)，故以 `$` 開頭、含點號、為 `Object.prototype` 之成員名(例如 `__proto__`、`constructor`)、為 `prototype` 或 `length`(暫行)之鍵皆不可。
+* 各值須為純量(字串不超過 1024 個 UTF-16 碼元且不含 NUL、有限數字、布林，不含 `null`)，或恰含單鍵 `$in` 之物件(值為純量之陣列)，且整個 find 之 `$in` 元素總數(跨鍵合計，非逐鍵)至多 1000 個，超過以 `invalid find[tooManyIn]` 拒絕。
 * 因此 `null`、陣列、字串、數字、布林、二進位等非條件物件，運算子(例如 `$or`、`$where`、`$regex`、`$gt`)與巢狀物件一律拒絕，前端收到字串 `invalid find[原因碼]`，不呼叫 `authorizeExec` 與 `operOrm`(先驗後授權)；需要更豐富之查詢者請改用 `kpFunExt` 並自行把關，可引用 `import checkFind from 'w-serv-webdata/src/checkFind.mjs'` 檢核。
 * 通過者以全新且凍結之複本取代，`authorizeExec` 與 `operOrm` 收到同一份，授權所見即交給 ORM 者；`authorizeExec` 之 `input` 僅供判斷，就地修改不生效(嚴格模式下拋 `TypeError`，非嚴格模式靜默忽略)；`operOrm` 與 w-serv-orm 之 `addFunCheck`、`addFunPreProcessing` 收到之亦為此複本，需補條件請建新物件(例如 `{ ...input, ownerId: userId }`)。
 * 通訊內容經 JSON 序列化，值為 `undefined` 之物件鍵會消失(例如 `{ ownerId: undefined }` 伺服端只見 `{}`，`select` 會回全表、`delAll` 會全刪)，顯式傳入 `undefined` 之 find 會成為 `null` 而被拒絕，前端勿傳 `undefined` 之條件值。
 * `delAll` 與後端(w-orm-*、w-serv-orm)語意一致，不另加通道專屬限制，以免用法歧異造成誤解：不給條件(前端省略參數或傳 `{}`，即伺服端收到之 find 為 `undefined` 或 `{}`；前端顯式傳入 `undefined` 經 JSON 成為 `null` 而被拒絕，見上一條)與 `select` 同規則放行，其語意為刪除全部數據，不另行確認；`delAll` 為破壞性操作，**須審慎使用、非必要不用**(非必要請勿將 `delAll` 列入 `methodsExec`)，列入時請於 `authorizeExec` 限制可呼叫者；條件須符合 w-orm 系列白名單，傳非條件物件或白名單外運算子由 ORM 整批 reject，本通道另以上述白名單限縮為等值純量與單鍵 `$in`，未通過者以 `invalid find[原因碼]` 拒絕；`select` 之 find 規則同(省略參數或傳 `{}`，即伺服端收到之 find 為 `undefined` 或 `{}`，回傳全部數據)；`insert`、`save`、`del`、`mix` 之 `input` 不檢核形狀；第1個參數之後之參數(例如 order、limit)丟棄；前端所送之參數(`__sysInputArgs__`)須為陣列，否則回應 `{ state: 'error', msg: 'invalid input' }`。
 * 檢核通過不代表後端安全：字串值之語意(例如大小寫、數字字串、陣列欄位之包含)由各 ORM 後端決定；w-serv-orm 之 `procOrm` 對字串型主鍵之 `id` 條件，會把有限數字(含 `$in` 之元素)轉為字串後才交後端，`authorizeExec` 收到的仍是數字，依 `id` 判斷時請以 `String()` 正規化後再比較。
+* 長度一律以 UTF-16 碼元計(JavaScript 之 `length`)：一般中英文字各計 1，表情符號與罕用漢字等每個計 2 以上，故 1024 之上限可能只容 512 個表情符號。
+* 每次呼叫至多 1000 個參數(對全部函數)，超過者以 `invalid input: must be an array with at most 1000 elements` 拒絕，不呼叫任何使用端之函數；大量資料請放於單一陣列或物件參數。
 * find 檢核依方法名精確比對 `select` 與 `delAll`(大小寫、空白皆視為不同名)；`methodsExec` 若列入文件所列以外之方法名(例如 w-orm-* 另有之帶條件方法)，其 `input` 不經檢核，須由 `authorizeExec` 或自訂之 `operOrm` 把關，建議只列文件所列之方法。
 
 ## Identity verification
@@ -59,8 +61,12 @@ An operator for data control and synchronization between nodejs and browser.
 * **拒絕之表達**：以非 `Error` 之值(例如語系鍵字串)reject 者原樣到達前端(例外：`authorizeExec`、`operOrm`、`kpFunExt` 以 `{ reason: 'cancelled' }` 形狀之物件拒絕者，前端得空字串)；檢查函數拋出 `Error` 或逾時者，前端只收到 `permission denied`，原錯誤只進 error 事件。
 * **未給 `getUserIdByToken`**(含拼錯鍵名)者照舊放行，但於建構完成後以 `console.warn` 提示一次(有給 `opt.funLog` 者只交給它)：`[w-serv-webdata] no verification is set, anyone who can connect can use this service; set opt.getUserIdByToken to require it`。
 * **`kpFunExt` 之函數不經任何授權檢查**：空身分時照常執行(第 1 參數 `userId` 為空字串)，須於函數內自行檢查。
-* **上限**：同時在線之前端數至多 `opt.maxClients`(正整數，預設 10000)，已滿時新前端之輪詢以 `[sys:polling] too many clients` 拒絕而不反查，已在線者不受影響；token 至多 16384 字，超過者不反查即拒絕(`invalid token`)。同時在途之反查筆數不受此限，由部署方以通訊層之限流控制。
+* **上限**：同時在線之前端數至多 `opt.maxClients`(正整數，預設 10000)，已滿時新前端之輪詢以 `[sys:polling] too many clients` 拒絕而不反查，已在線者不受影響；token 至多 16384 個 UTF-16 碼元(JavaScript 之 `length`)，超過者不反查即拒絕(`invalid token`)。同時在途之反查筆數不受此限，由部署方以通訊層之限流控制。
+* **前端之 `opt.getToken` 回傳字串或有限數字**(數字以其文字送出)，或以之完成之 `Promise`；沒有 token 時回傳空字串、`undefined` 或 `null`。輪詢與函數呼叫依同一規則送出。等候登入者可於每次呼叫回傳同一個尚未完成之 `Promise`。
 * **前端之 `opt.getToken` 有時限 `opt.tokenTimeoutMs`**(正整數，單位毫秒，預設 10000)：回傳之 `Promise` 逾時者，該輪輪詢不送出而發出 error 事件 `{ msg: '[sys:polling] error', err }`，該次函數呼叫不送出而被拒絕，`err` 與拒絕值皆為訊息 `getToken timeout` 之 `Error`；下一輪輪詢與其後之呼叫重新呼叫 `getToken`。只限取得 token，不限函數執行之時間。
+
+## Retries
+通訊物件於傳輸失敗時會重試(例如 `WConverhpClient` 之 `opt.retryMain`，預設 3 次)。**重試會使後端函數再執行一次**：伺服端已執行而回應未送達者亦重試，故同一次呼叫可能執行多次。不可重複執行之操作(例如以伺服端產生主鍵之新增、累加、寄信)由使用端自行避免重複(例如由前端帶入操作識別碼，伺服端見過者不再執行)，或把重試次數設為 0(`retryMain: 0`，失敗即拒絕)；該設定對同一通訊物件之全部呼叫生效。
 
 ## Data channel: system functions
 資料通道有三個系統函數，依作用分類(只回公開資訊者可公開；會回資料或改變狀態者須身分)：
@@ -831,6 +837,13 @@ let cli = new WServWebdataClient(new WConverhpClient({ url: 'http://localhost:80
 ```
 
 ## Breaking changes
+### 參數個數、token 之型別與同步表名(晚於 1.1.107)
+每條之「須配合」為使用端須改之處；未列者不必改。
+* **每次呼叫至多 1000 個參數**(對全部函數，含 `kpFunExt` 與系統函數)：超過者以 `invalid input: must be an array with at most 1000 elements` 拒絕，不呼叫 `getUserIdByToken` 等使用端之函數，亦不發出 error 事件(原可執行至某個隨環境而異之個數，其上以 `can not execute function` 或其他檢查之訊息拒絕)。須配合：把大量值展開為參數者(`fapi.ext(...rows)`)改為以單一陣列傳入(`fapi.ext(rows)`)，伺服端函數隨之改收陣列。
+* **前端 `opt.getToken` 所得為有限數字者，以其文字送出**(原以空字串送出，即沒有 token)：伺服端 `getUserIdByToken` 收到該文字。須配合：無；原以數字表示「沒有 token」(例如 `0`)者改為回傳空字串。
+* **輪詢與函數呼叫對 `getToken` 之回傳值採同一判定**：只等候 `Promise`，其他具 `then` 之一般物件視為沒有 token(原輪詢會等候它，而函數呼叫不等候)。須配合：回傳非原生之 `Promise` 者改為 `async` 函數或以 `Promise.resolve()` 包裝。設 `opt.debug: true` 者，回傳其他型別時提示一次。
+* **`useDbOrm` 為 `false` 時，`tableNamesSync` 於建構時取副本**：其後改動原陣列不再影響 `[sys:getTableTags]` 所回傳表名之範圍；不是陣列者視為未給，不是非空字串之元素略過，仍不拋錯。須配合：靠就地改動該陣列增減表名者，改為以新設定重建。
+
 ### 通訊物件之判定與設定錯誤之訊息(晚於 1.1.106)
 每條之「須配合」為使用端須改之處；未列者不必改。
 * **傳入之通訊物件，具所需函數者即為有效，函數可為繼承而來**：伺服端為 `emit`、`on`、`off`，前端為 `emit`、`on`、`execute` 與 `removeListener` 或 `off`。原另須有自有可列舉鍵：方法全在原型上而沒有自有鍵之類別實例，伺服端提示後改用內部之事件物件(該實例收不到請求)，前端拋 `instWConverClient is not an effective object`；現直接使用該實例。下層套件之判定亦須相同才會生效，須為晚於 1.1.79 之 `w-sync-webdata` 與晚於 1.1.93 之 `w-serv-broadcast`。未給與不合者之處置不變；以 w-conver-* 或 w-serv-hapi 建立者不受影響。
@@ -892,8 +905,8 @@ let cli = new WServWebdataClient(new WConverhpClient({ url: 'http://localhost:80
 
 由下層 w-serv-broadcast 1.1.90 帶入：
 * **同時在線之前端數預設至多 10000**(原無上限)。須配合：超過者以 `opt.maxClients` 調大。
-* **`clientId` 限 1 至 128 字**：前端於通訊物件自訂之 `clientId` 超過者改用隨機值。須配合：自訂較長識別碼者縮短。
-* **token 限 16384 字**，超過者每次請求皆被拒絕。須配合：不把大量資料放入 token。
+* **`clientId` 限 1 至 128 個 UTF-16 碼元**(JavaScript 之 `length`)：前端於通訊物件自訂之 `clientId` 超過者改用隨機值。須配合：自訂較長識別碼者縮短。
+* **token 限 16384 個 UTF-16 碼元**(JavaScript 之 `length`)，超過者每次請求皆被拒絕。須配合：不把大量資料放入 token。
 * **`clientEnter`、`clientLeave` 與 `getClients()` 之 `data` 只有 `{ clientId }`**。須配合：由其中取其他欄位者改由自己之資料取得。
 * **伺服端停止時，在途之輪詢得 `[sys:polling] stopped`**；驗證期間離線又重新進入者，該輪被拒絕，下一輪照常。
 
