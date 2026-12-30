@@ -29,7 +29,7 @@
 <nav >
     
     
-    <h2><a href="index.html">Home</a></h2><h3>Classes</h3><ul><li><a href="WServWebdataClient.html">WServWebdataClient</a></li><li><a href="WServWebdataServer.html">WServWebdataServer</a><ul class='methods'><li data-type='method'><a href="WServWebdataServer.html#.addTables">addTables</a></li></ul></li></ul><h3>Global</h3><ul><li><a href="global.html#addFuncByPath">addFuncByPath</a></li><li><a href="global.html#bindFuncByPath">bindFuncByPath</a></li><li><a href="global.html#callCheck">callCheck</a></li><li><a href="global.html#checkEmitter">checkEmitter</a></li><li><a href="global.html#checkFind">checkFind</a></li><li><a href="global.html#checkFuncNames">checkFuncNames</a></li><li><a href="global.html#checkOpt">checkOpt</a></li><li><a href="global.html#checkTablesSync">checkTablesSync</a></li><li><a href="global.html#findFuncPathConflict">findFuncPathConflict</a></li><li><a href="global.html#genPollingGate">genPollingGate</a></li><li><a href="global.html#genTagDef">genTagDef</a></li><li><a href="global.html#getFuncByPath">getFuncByPath</a></li><li><a href="global.html#getFuncPath">getFuncPath</a></li><li><a href="global.html#isBindableFuncPath">isBindableFuncPath</a></li><li><a href="global.html#parseOpt">parseOpt</a></li><li><a href="global.html#parseToken">parseToken</a></li><li><a href="global.html#parseUserId">parseUserId</a></li><li><a href="global.html#readList">readList</a></li><li><a href="global.html#readNames">readNames</a></li><li><a href="global.html#readRequired">readRequired</a></li><li><a href="global.html#readTableNamesExec">readTableNamesExec</a></li><li><a href="global.html#removeListeners">removeListeners</a></li></ul>
+    <h2><a href="index.html">Home</a></h2><h3>Classes</h3><ul><li><a href="WServWebdataClient.html">WServWebdataClient</a></li><li><a href="WServWebdataServer.html">WServWebdataServer</a><ul class='methods'><li data-type='method'><a href="WServWebdataServer.html#.addTables">addTables</a></li></ul></li></ul><h3>Global</h3><ul><li><a href="global.html#addFuncByPath">addFuncByPath</a></li><li><a href="global.html#bindFuncByPath">bindFuncByPath</a></li><li><a href="global.html#callCheck">callCheck</a></li><li><a href="global.html#checkEmitter">checkEmitter</a></li><li><a href="global.html#checkFind">checkFind</a></li><li><a href="global.html#checkFuncNames">checkFuncNames</a></li><li><a href="global.html#checkOpt">checkOpt</a></li><li><a href="global.html#checkTablesSync">checkTablesSync</a></li><li><a href="global.html#cvToken">cvToken</a></li><li><a href="global.html#findFuncPathConflict">findFuncPathConflict</a></li><li><a href="global.html#genPollToken">genPollToken</a></li><li><a href="global.html#genPollingGate">genPollingGate</a></li><li><a href="global.html#genTagDef">genTagDef</a></li><li><a href="global.html#getFuncByPath">getFuncByPath</a></li><li><a href="global.html#getFuncPath">getFuncPath</a></li><li><a href="global.html#isBindableFuncPath">isBindableFuncPath</a></li><li><a href="global.html#parseOpt">parseOpt</a></li><li><a href="global.html#parseToken">parseToken</a></li><li><a href="global.html#parseUserId">parseUserId</a></li><li><a href="global.html#readList">readList</a></li><li><a href="global.html#readNames">readNames</a></li><li><a href="global.html#readNamesLoose">readNamesLoose</a></li><li><a href="global.html#readRequired">readRequired</a></li><li><a href="global.html#readTableNamesExec">readTableNamesExec</a></li><li><a href="global.html#removeListeners">removeListeners</a></li></ul>
     
 </nav>
 
@@ -83,6 +83,10 @@ let ownMsg = (s) => {
 
 //OPT_KEYS, 直接建構WServWebdataServerExec時之選項, 建構時依序各讀取一次; 其中tableNames、methods對應對外參數名tableNamesExec、methodsExec
 const OPT_KEYS = ['getUserIdByToken', 'useDbOrm', 'operOrm', 'tableNames', 'methods', 'authorizeExec', 'kpFunExt', 'sysFuncsPublic', 'checkTimeoutMs', 'kpFunSys', 'isSysPollingActive', 'diag', 'book', 'recvPlanTables']
+
+
+//MAX_ARGS, 每次呼叫之參數個數上限(__sysInputArgs__之元素數), 與checkFind之$in元素總數上限同值
+const MAX_ARGS = 1000
 
 
 //methodsFind, 第1參數為find(查詢條件)之表操作方法, 其input來自不可信之前端, 須先經checkFind白名單檢核
@@ -522,6 +526,13 @@ function WServWebdataServerExec(instWConverServer, opt = {}) {
             return pm //提前離開
         }
 
+        //check, 參數個數之上限(對所有函數), 同先於getUserIdByToken與任何下游, 不發事件(遠端可任意觸發)
+        //why: 各參數展開後佔用呼叫堆疊, 過多時其後之檢查會於堆疊用盡時得到錯誤之判定(例如合法之find被判為notObject), 呼叫亦可能失敗, 其個數隨執行環境而異
+        if (input.length > MAX_ARGS) {
+            pm.resolve({ state: 'error', msg: `invalid input: must be an array with at most ${MAX_ARGS} elements` })
+            return pm //提前離開
+        }
+
         //getUserIdByToken, 限時; 拋錯、reject或逾時皆為拒絕: 非Error之拒絕值成為回應之msg(外來值經own.mask遮罩, 不含應遮罩者原樣), 使用端可藉此回自己之語系鍵; Error(含逾時)代表檢查本身失敗, 對遠端只回固定訊息
         let rUserId = null
         try {
@@ -602,7 +613,7 @@ function WServWebdataServerExec(instWConverServer, opt = {}) {
             return pm //提前離開
         }
 
-        //check, 表操作與系統函數之結果為未標記階段之Error者, 只可能是呼叫層之失敗(參數個數過多時, 展開後之呼叫於pm2resolve內拋錯而成為結果, 不進上方之catch), 處置同上方之catch
+        //check, 表操作與系統函數之結果為未標記階段之Error者, 只可能是呼叫層或系統函數自身之失敗(於pm2resolve內拋錯而成為結果, 不進上方之catch), 處置同上方之catch
         if (r.state === 'error' &amp;&amp; isErr(r.msg) &amp;&amp; !namesExt.has(func)) {
             pm.resolve({ state: 'error', msg: 'can not execute function' })
             emitErr({ msg: 'can not execute function', func, err: own.err(r.msg) })
@@ -649,7 +660,7 @@ export default WServWebdataServerExec
 <br class="clear">
 
 <footer>
-    Documentation generated by <a href="https://github.com/jsdoc3/jsdoc">JSDoc 4.0.5</a> on Tue Dec 29 2026 00:48:36 GMT+0800 (台北標準時間) using the <a href="https://github.com/clenemt/docdash">docdash</a> theme.
+    Documentation generated by <a href="https://github.com/jsdoc3/jsdoc">JSDoc 4.0.5</a> on Wed Dec 30 2026 08:49:23 GMT+0800 (台北標準時間) using the <a href="https://github.com/clenemt/docdash">docdash</a> theme.
 </footer>
 
 <script>prettyPrint();</script>
