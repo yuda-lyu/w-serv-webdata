@@ -9,19 +9,20 @@ import isobj from 'wsemi/src/isobj.mjs'
 import iseobj from 'wsemi/src/iseobj.mjs'
 import isestr from 'wsemi/src/isestr.mjs'
 import ispm from 'wsemi/src/ispm.mjs'
+import isThenable from 'wsemi/src/isThenable.mjs'
 import isCallbackFun from 'wsemi/src/isCallbackFun.mjs'
 import chkReadable from 'wsemi/src/chkReadable.mjs'
 import getOptReader from 'wsemi/src/getOptReader.mjs'
 import WSyncWebdataClient from 'w-sync-webdata/src/WSyncWebdataClient.mjs'
 import WServBroadcastClient from 'w-serv-broadcast/src/WServBroadcastClient.mjs'
+import cvToken from 'w-serv-broadcast/src/cvToken.mjs'
+import genPollToken from 'w-serv-broadcast/src/genPollToken.mjs'
 import { bindFuncByPath, addFuncByPath, getFuncByPath } from './funcPath.mjs'
 import checkEmitter from './checkEmitter.mjs'
 import removeListeners from './removeListeners.mjs'
 import { readRequired } from './readOpt.mjs'
 import { checkOptLog, genDiag } from './genDiag.mjs'
 import genTokenBook from './genTokenBook.mjs'
-import cvToken from './cvToken.mjs'
-import genPollToken from './genPollToken.mjs'
 
 
 //OPT_KEYS, 本端全部選項: 建構時依序各讀取一次(業務鍵在前, 診斷鍵在後), 其後opt被改寫不影響
@@ -54,7 +55,7 @@ let isGiven = (v) => {
  * @param {Object} instWConverClient 輸入通訊服務實體物件，須為具emit、on、execute與removeListener或off函數之eventemitter3事件物件(例如WConverhpClient所建立者)，各函數可為繼承而來，未給、非事件物件(emit、on非函數，或無removeListener與off)或無execute函數時拋錯。通訊物件之重試(例如WConverhpClient之opt.retryMain，預設3次)會使後端函數再執行一次：伺服端已執行而回應未送達者亦重試；不可重複執行之操作由使用端自行避免重複，或把重試次數設為0(失敗即拒絕)
  * @param {Object} [opt={}] 輸入設定物件，預設{}；須為一般物件，給了類別實例、陣列、字串、函數等時拋錯('invalid opt: must be a readable object')。各選項只於建構時讀取一次，其後改動opt不影響
  * @param {Boolean} [opt.debug=false] 輸入是否提示給錯之選項，預設false。恰為true時，getToken所得不是可送出之值者提示一則；tokenTimeoutMs、getRefreshState、getRefreshTable、getBeforeUpdateTableTags、getAfterUpdateTableTags、onTrace、logDetail、funLog給了而型別不對或讀取拋錯、致取預設者各提示一則(同一鍵每行程只提示一次)，全文如'[w-serv-webdata WServWebdataClient] invalid opt.getRefreshState: must be a function, using default none'，不含傳入之值；有給有效之opt.funLog時只交給它(全文, { fn, reason, key })，否則以console.warn輸出。未宣告之鍵(例如拼錯鍵名)不提示
- * @param {Function} [opt.getToken=()=>''] 輸入取得使用者token的回調函數，可使用sync或async函數，有給但非函數時拋錯，預設()=>''。須回傳字串或有限數字(數字以其文字送出)，或以之完成之Promise；沒有token時回傳空字串、undefined或null，以空字串送出；輪詢與函數呼叫依同一規則送出。回傳Promise者每次等候有時限(opt.tokenTimeoutMs，預設10秒)：逾時者該輪輪詢不送出而發出error事件{ msg: '[sys:polling] error', err }，該次函數呼叫不送出而被拒絕，err與拒絕值皆為訊息'getToken timeout'之Error，其後才得到之token不使用；下一輪輪詢與其後之呼叫重新呼叫本函數。token長度上限為16384個UTF-16碼元(JavaScript之length；由伺服端檢查，前端不檢查)，超過者每次請求皆被伺服端以'invalid token'拒絕(輪詢為'[sys:polling] invalid token')。其回傳值放於每個請求(含w-serv-broadcast之輪詢，由其opt.getToken於每輪輪詢前呼叫，故輪詢亦會呼叫本函數)之固定鍵__sysToken__，供伺服端opt.getUserIdByToken驗證身分(此即驗證身分之步驟，須完整驗證，見WServWebdataServer)；伺服端未將[sys:polling]列於sysFuncsPublic(嚴格設定，伺服端預設則三者皆公開)時，輪詢須帶可反查出非空userId之token，否則被拒絕(固定訊息'[sys:polling] permission denied')而不連線，error事件為{ msg: '[sys:polling] error', err }；使用本版元件(輪詢帶token)者，建議伺服端設為只公開['[sys:getFuncList]']。首輪輪詢即需token：w-serv-broadcast 1.1.84起前端建構後立即輪詢一次(於建構子回傳後之計時器階段發出，不等滿一個輪詢週期；其後約每2秒一次)，首輪即呼叫本函數，故token須於建構時即可取得(例如登入後才建構，或使用w-serv-hapi之useWaitToken為true)，或本函數回傳於token備妥時才resolve之Promise(首輪即等候其結果，期間不另發輪詢；等候逾opt.tokenTimeoutMs者該輪失敗而發出一則error，下一輪重新呼叫本函數)，否則首輪帶空字串：伺服端驗證輪詢身分而拒絕空身分者(sysFuncsPublic不含[sys:polling]，或getUserIdByToken對空字串reject)拒絕該輪並發出一則{ msg: '[sys:polling] error', err }，下一輪起帶token而放行；伺服端公開輪詢且getUserIdByToken對空字串得空字串(匿名)而對有效token得非空userId者，首輪以匿名放行，下一輪帶token即放行並改綁為該身分，其間之廣播照常取得；getUserIdByToken對任何token皆回空字串者身分恆為匿名。token隨請求明文送出，傳輸安全由使用端與通訊層負責
+ * @param {Function} [opt.getToken=()=>''] 輸入取得使用者token的回調函數，可使用sync或async函數，有給但非函數時拋錯，預設()=>''。須回傳字串或有限數字(數字以其文字送出)，或以之完成之Promise(其他具then函數之物件亦可)；沒有token時回傳空字串、undefined或null，以空字串送出；輪詢與函數呼叫依同一規則送出。回傳Promise者每次等候有時限(opt.tokenTimeoutMs，預設10秒)：逾時者該輪輪詢不送出而發出error事件{ msg: '[sys:polling] error', err }，該次函數呼叫不送出而被拒絕，err與拒絕值皆為訊息'getToken timeout'之Error，其後才得到之token不使用；下一輪輪詢與其後之呼叫重新呼叫本函數。token長度上限為16384個UTF-16碼元(JavaScript之length；由伺服端檢查，前端不檢查)，超過者每次請求皆被伺服端以'invalid token'拒絕(輪詢為'[sys:polling] invalid token')。其回傳值放於每個請求(含w-serv-broadcast之輪詢，由其opt.getToken於每輪輪詢前呼叫，故輪詢亦會呼叫本函數)之固定鍵__sysToken__，供伺服端opt.getUserIdByToken驗證身分(此即驗證身分之步驟，須完整驗證，見WServWebdataServer)；伺服端未將[sys:polling]列於sysFuncsPublic(嚴格設定，伺服端預設則三者皆公開)時，輪詢須帶可反查出非空userId之token，否則被拒絕(固定訊息'[sys:polling] permission denied')而不連線，error事件為{ msg: '[sys:polling] error', err }；使用本版元件(輪詢帶token)者，建議伺服端設為只公開['[sys:getFuncList]']。首輪輪詢即需token：w-serv-broadcast 1.1.84起前端建構後立即輪詢一次(於建構子回傳後之計時器階段發出，不等滿一個輪詢週期；其後約每2秒一次)，首輪即呼叫本函數，故token須於建構時即可取得(例如登入後才建構，或使用w-serv-hapi之useWaitToken為true)，或本函數回傳於token備妥時才resolve之Promise(首輪即等候其結果，期間不另發輪詢；等候逾opt.tokenTimeoutMs者該輪失敗而發出一則error，下一輪重新呼叫本函數)，否則首輪帶空字串：伺服端驗證輪詢身分而拒絕空身分者(sysFuncsPublic不含[sys:polling]，或getUserIdByToken對空字串reject)拒絕該輪並發出一則{ msg: '[sys:polling] error', err }，下一輪起帶token而放行；伺服端公開輪詢且getUserIdByToken對空字串得空字串(匿名)而對有效token得非空userId者，首輪以匿名放行，下一輪帶token即放行並改綁為該身分，其間之廣播照常取得；getUserIdByToken對任何token皆回空字串者身分恆為匿名。token隨請求明文送出，傳輸安全由使用端與通訊層負責
  * @param {Integer} [opt.tokenTimeoutMs=10000] 輸入每次等候getToken所回傳Promise之時限正整數，單位為毫秒ms，須在1至2147483647之內，數字字串亦可，無效值取預設，opt.debug為true時提示。適用於本套件之各請求(取得函數清單、時間戳與同步表資料)與使用端呼叫之函數，同值轉交w-serv-broadcast前端供輪詢使用；逾時之處置見opt.getToken。只限取得token，不限函數執行之時間；同步執行中之函數無法中斷，預設10000
  * @param {Function} opt.getServerMethods 輸入提供操作物件的回調函數，前後端通訊先取得可呼叫函數清單，映射完之後，後端函數都將依函數名之路徑放入物件當中(例如'tabA.select'放入為obj.tabA.select)，並通過回調函數提供該物件，恰呼叫一次，其後新增之函數補綁於同一物件(見上方〈重取〉)，必填，非函數時拋錯
  * @param {Function} opt.recvData 輸入取得變更表資料的回調函數，必填，非函數時拋錯
@@ -229,7 +230,7 @@ function WServWebdataClient(instWConverClient, opt = {}) {
     //tokenBook, 近期取得之token(至多128個)與進行中請求之token(保留至請求結束), 供診斷輸出與對外錯誤值遮罩: 本套件請求取得token後記錄並保留至請求結束(executeShell), 輪詢之token於取得後記錄(交給w-serv-broadcast前端之getToken); 兩處皆不改變getToken之呼叫次數與拋錯
     let book = genTokenBook()
 
-    //toToken, getToken所得之值轉為送出之token(見cvToken), 輪詢與其他請求共用, 故兩者送出者相同; 給了而不可用者於opt.debug為true時提示(每行程一次, 不含值), undefined與null為沒有token之正常表示(例如尚未登入)而不提示
+    //toToken, getToken所得之值轉為送出之token(見w-serv-broadcast之cvToken), 輪詢與其他請求共用, 故兩者送出者相同; 給了而不可用者於opt.debug為true時提示(每行程一次, 不含值), undefined與null為沒有token之正常表示(例如尚未登入)而不提示
     let toToken = (v) => {
         let token = cvToken(v)
         if (token === '' && v !== '' && isGiven(v)) {
@@ -502,11 +503,11 @@ function WServWebdataClient(instWConverClient, opt = {}) {
             }
             // console.log('args2', args)
 
-            //token, getToken拋錯或reject之值為使用端回調所給之外來值, 經toOut遮罩token後再拋出(不含token者原樣, 身分不變); 回傳Promise者限時等待
+            //token, getToken拋錯或reject之值為使用端回調所給之外來值, 經toOut遮罩token後再拋出(不含token者原樣, 身分不變); 回傳Promise或其他具then函數之物件者限時等待
             let token
             try {
                 token = getToken()
-                if (ispm(token)) {
+                if (isThenable(token)) { //判定同輪詢(genPollToken)
                     token = await waitToken(token, self)
                 }
             }

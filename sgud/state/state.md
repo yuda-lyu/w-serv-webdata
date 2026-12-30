@@ -3,7 +3,7 @@
 本檔只記現況(各功能做到哪裡、對應之規則帳本條目與測試檔、已知缺口與待辦、最近一次驗證),過程寫入 `sgud/exp/experience.md`.接續工作先讀本檔;完成一項功能或結束一輪工作時更新.
 
 - 更新:2026-12-30.
-- 套件版本:`package.json` 為 1.1.107(版號與發布由使用者／發布工具處理);相依 `w-serv-broadcast ^1.1.95`、`w-sync-webdata ^1.1.81`、`wsemi ^1.9.131`,其餘見 `package.json`.本檔所載含晚於 1.1.107 之內容.
+- 套件版本:`package.json` 為 1.1.108(版號與發布由使用者／發布工具處理);相依 `w-serv-broadcast ^1.1.95`、`w-sync-webdata ^1.1.81`、`wsemi ^1.9.131`,其餘見 `package.json`.本檔所載含晚於 1.1.108 之內容.
 
 ## 一、功能現況
 
@@ -16,7 +16,7 @@
 | 執行中加入資料表(伺服端 `addTables`) | 已完成:同步函數,檢查與建構時為同一組,全部通過才生效,失敗時狀態與呼叫前相同;兩鍵之讀法與錯誤訊息皆與建構時相同;使用端函數所拋之錯誤經遮罩,本套件之固定訊息原樣拋出;生效後廣播一則 `{ mode: 'syncFuncs' }`(不含表名);`clearSync` 一併移除其監聽 | R31、R13 | `unit-addTables`、`api-addTables` | 不提供移除資料表;只及於本行程(L27);舊版前端對新加入之同步表每次同步發一則 error(L26) |
 | 前端重取函數清單與時間戳、補綁 | 已完成:`syncFuncs`、`missed` 觸發,一次一個在途而其間觸發者恰再做一次;`getServerMethods` 恰一次,其後補綁於同一物件並發 `addServerMethods`;本套件自身之請求未得到回覆者(函數清單、時間戳、同步表之 `select`,含取得 token 失敗或逾時)於下一次輪詢成功、連線或廣播時再取,伺服端已回覆而拒絕者不重試;重取不重抓同一時間戳仍在途或已被拒絕之表,惟首次連線、`missed`、加入資料表觸發當下已送出者逐表標記,至重取交付時仍未取得者一律重取;連續未完成者隔 1、2、4、8、16、32 次輪詢才再做 | R32、R33 | `unit-clientReload`、`unit-clientReloadPace`、`unit-trace-client`、`api-addTables` | 重取之請求懸置(不斷線亦不回)時,至其結束前不更新,上限為通訊物件之逾時(L28);持續失敗後恢復者至多再隔約 64 秒(L29);自訂 `genTag` 回傳曾用過之值者,遞減可能不歸零(L30);使用端以未保留 `this` 之函數替換 `select` 之表、無權取得時間戳之前端不在自動再取之列(文件載明) |
 | 前端取得 token 之時限(`tokenTimeoutMs`) | 已完成:預設 10 秒,輪詢由 w-serv-broadcast 執行(轉交同值),其餘請求由本套件執行;於 `getToken` 之內停止者不建立等待 | R34 | `unit-tokenTimeout`、`unit-optDefaults` | — |
-| 前端之 token:可送出之值與輪詢之等候 | 已完成:字串原樣,有限數字以其文字送出,其餘為空字串,輪詢與其他請求相同;輪詢對同一個尚未完成之 Promise 只等候一次;不可送出之值於 `opt.debug: true` 時提示一次 | R59 | `unit-pollToken`、`unit-clientToken` | — |
+| 前端之 token:可送出之值與輪詢之等候 | 已完成:字串原樣,有限數字以其文字送出,其餘為空字串,輪詢與其他請求相同;輪詢對同一個尚未完成之 Promise 只等候一次;具 `then` 函數而非 Promise 之物件亦等其結果;不可送出之值於 `opt.debug: true` 時提示一次.轉換與等候之函數引用 w-serv-broadcast 者 | R59 | `unit-clientToken`;w-serv-broadcast 之 `unit-client-poll-token` | — |
 | 前端停止與中止(clearBroadcast、clearSync、opt.signal) | 已完成;輪詢帶 token 後 `nToken` 於測試輔具扣回 | R14 | `unit-WServWebdataClient`、`unit-WServWebdataClientAbort`、`api-clientStop` | — |
 | find 白名單(select/delAll) | 已完成 | R15 | `unit-checkFind`、`api-checkFind` | Q11 已裁示不採(使用者 2026-10-17:通道 `delAll` 與後端語意一致,見規則帳本「delAll 通道語意」);L21(文件外方法名)已載於規則帳本與 JSDoc,是否於 parseOpt 驗證已知方法名待下次任務評估(主控排程第 59 項 2026-10-20 結案不改) |
 | **系統函數之身分關卡(`sysFuncsPublic`)** | 已完成:**預設三者皆公開(相容既有行為,主控 Q1②)**;顯式設定時列於其中者空 userId 放行、未列者須非空 userId 否則 `permission denied`＋error 事件;建議使用端於前端改用帶 token 之元件後設為只公開 `[sys:getFuncList]`(嚴格設定);反查 reject 一律拒絕;表操作/kpFunExt 之空 userId 語意不變 | R16 | `unit-sysFuncs`〈R16〉、`unit-WServWebdataServer`、`api-sysFuncs` | 各 w-web-* 之嚴格設定排入其連動輪;w-web-sso 不得採嚴格設定 |
@@ -66,6 +66,7 @@
 
 ## 三、最近一次驗證
 
+- 2026-12-30(w-serv-broadcast 1.1.96、w-sync-webdata 1.1.81、wsemi 1.9.132;token 之轉換與輪詢之等候改用 w-serv-broadcast 所供之函數,可等待物件之判定改用 wsemi `isThenable`):全套 `npm test` 1027 passing／0 failing／0 pending(36 個測試檔;`unit-pollToken` 隨函數移至 w-serv-broadcast).
 - 2026-12-30(wd1873;w-serv-broadcast 1.1.95、w-sync-webdata 1.1.81、wsemi 1.9.131;參數個數之上限、前端 token 之型別與輪詢之等候、`useDbOrm` 為 `false` 時之 `tableNamesSync`、長度與重試之文件):全套 `npm test` 1032 passing／0 failing／0 pending(37 個測試檔).新增與改寫之案配改前之 `src` 14 案轉紅(另 `unit-pollToken` 6 案與 `readNamesLoose` 1 案之對象於改前不存在);10 項逐項改回皆轉紅;機械變異 115 項殺 108,其餘 4 項由補案或另選之既有測試檔判殺、3 項等價;新舊對拍 2842 格,預期以外之差異 0.
 - 2026-12-29(sw1768;w-serv-broadcast 1.1.93、w-sync-webdata 1.1.79、wsemi 1.9.129;通訊物件之判定、表名之讀取、設定錯誤與拒絕值之遮罩、`checkFind` 之選項、`addTables` 之訊息):全套 `npm test` 1009 passing／0 failing／0 pending(35 個測試檔).改前之 `src` 配最終測試 23 案轉紅;12 項逐項改回皆轉紅;機械變異 152 項殺 145,其餘 4 項補案後轉為被殺、3 項等價;有效輸入新舊對拍 682 案不同 0.
 - 2026-12-29(發布前驗收;升 w-serv-broadcast 1.1.94、w-sync-webdata 1.1.80):以真實 HTTP 之隨機程式核對(12 個表名,含 `a.b`、`a[0]`、`toString`、`length`、`valueOf`;執行中加表;1～4 個前端;通訊物件為原物件與「方法全在原型上」之包裝兩種)共 6 組亂數,各前端之同步資料、表操作結果與伺服端相符,不符 0;1.1.106 對後一種包裝於前端建構即拋錯.

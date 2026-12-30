@@ -8,7 +8,7 @@ import { genDefer, tokenKinds } from './tools/tokenKinds.mjs'
 
 
 //前端之token: getToken所得之值於輪詢與其他請求依同一規則送出, 等候登入期間輪詢不重複等候同一個Promise
-//  規格: 規則帳本R59〈前端之token〉(伺服端之同一規則見parseToken); 內部函數之各格見unit-pollToken
+//  規格: 規則帳本R59〈前端之token〉(伺服端之同一規則見parseToken); 兩個內部函數(cvToken、genPollToken)與其測試在w-serv-broadcast
 describe('unit-clientToken', function() {
 
     //cleans, 測完須停止之前端
@@ -87,19 +87,38 @@ describe('unit-clientToken', function() {
         })
     }
 
-    it('不是Promise而有then之物件: 輪詢與其他請求皆視為沒有token, 不呼叫其then', async function() {
-        let n = 0
-        let th = {
-            then(resolve) {
-                n++
-                resolve('tok')
-            },
-        }
+    it('不是Promise而有then函數之物件: 輪詢與其他請求皆等其結果, 每次請求之then恰被呼叫一次', async function() {
+        let ns = []
         let { cl, inputs } = linkCtl()
-        let log = run(cl, { getToken: () => th })
+        let log = run(cl, {
+            getToken: () => {
+                let i = ns.push(0) - 1
+                return {
+                    then(resolve) {
+                        ns[i]++
+                        resolve('tok')
+                    },
+                }
+            },
+        })
         await log.tr.wait({ type: 'hook', name: 'recvData' })
-        assert.deepEqual(toks(inputs), [''])
-        assert.equal(n, 0)
+        assert.deepEqual(toks(inputs), ['tok'])
+        assert.ok(ns.length >= 4)
+        assert.deepEqual([...new Set(ns)], [1])
+    })
+
+    it('具then函數之物件以錯誤結束者: 該次請求以該錯誤拒絕, 不送出', async function() {
+        let { cl, sent } = linkCtl()
+        let log = run(cl, {
+            getToken: () => ({
+                then(resolve, reject) {
+                    reject(new Error('no login'))
+                },
+            }),
+        })
+        await log.tr.wait({ type: 'error' })
+        assert.deepEqual(sent, [])
+        assert.equal(String((log.rawErrors[0].err || log.rawErrors[0]).message), 'no login')
     })
 
     it('跨執行環境之Promise照常等候', async function() {

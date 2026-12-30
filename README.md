@@ -62,7 +62,7 @@ An operator for data control and synchronization between nodejs and browser.
 * **未給 `getUserIdByToken`**(含拼錯鍵名)者照舊放行，但於建構完成後以 `console.warn` 提示一次(有給 `opt.funLog` 者只交給它)：`[w-serv-webdata] no verification is set, anyone who can connect can use this service; set opt.getUserIdByToken to require it`。
 * **`kpFunExt` 之函數不經任何授權檢查**：空身分時照常執行(第 1 參數 `userId` 為空字串)，須於函數內自行檢查。
 * **上限**：同時在線之前端數至多 `opt.maxClients`(正整數，預設 10000)，已滿時新前端之輪詢以 `[sys:polling] too many clients` 拒絕而不反查，已在線者不受影響；token 至多 16384 個 UTF-16 碼元(JavaScript 之 `length`)，超過者不反查即拒絕(`invalid token`)。同時在途之反查筆數不受此限，由部署方以通訊層之限流控制。
-* **前端之 `opt.getToken` 回傳字串或有限數字**(數字以其文字送出)，或以之完成之 `Promise`；沒有 token 時回傳空字串、`undefined` 或 `null`。輪詢與函數呼叫依同一規則送出。等候登入者可於每次呼叫回傳同一個尚未完成之 `Promise`。
+* **前端之 `opt.getToken` 回傳字串或有限數字**(數字以其文字送出)，或以之完成之 `Promise`(其他具 `then` 函數之物件亦可)；沒有 token 時回傳空字串、`undefined` 或 `null`。輪詢與函數呼叫依同一規則送出。等候登入者可於每次呼叫回傳同一個尚未完成之 `Promise`。
 * **前端之 `opt.getToken` 有時限 `opt.tokenTimeoutMs`**(正整數，單位毫秒，預設 10000)：回傳之 `Promise` 逾時者，該輪輪詢不送出而發出 error 事件 `{ msg: '[sys:polling] error', err }`，該次函數呼叫不送出而被拒絕，`err` 與拒絕值皆為訊息 `getToken timeout` 之 `Error`；下一輪輪詢與其後之呼叫重新呼叫 `getToken`。只限取得 token，不限函數執行之時間。
 
 ## Retries
@@ -837,6 +837,9 @@ let cli = new WServWebdataClient(new WConverhpClient({ url: 'http://localhost:80
 ```
 
 ## Breaking changes
+### 可等待物件之 token(晚於 1.1.108)
+* **`getToken` 回傳具 `then` 函數而非 `Promise` 之物件者，輪詢與函數呼叫皆等候其結果**(1.1.108 視為沒有 token)：同 `await` 之判定。須配合：無；依 1.1.108 改為 `async` 函數或以 `Promise.resolve()` 包裝者不必改回。
+
 ### 參數個數、token 之型別與同步表名(晚於 1.1.107)
 每條之「須配合」為使用端須改之處；未列者不必改。
 * **每次呼叫至多 1000 個參數**(對全部函數，含 `kpFunExt` 與系統函數)：超過者以 `invalid input: must be an array with at most 1000 elements` 拒絕，不呼叫 `getUserIdByToken` 等使用端之函數，亦不發出 error 事件(原可執行至某個隨環境而異之個數，其上以 `can not execute function` 或其他檢查之訊息拒絕)。須配合：把大量值展開為參數者(`fapi.ext(...rows)`)改為以單一陣列傳入(`fapi.ext(rows)`)，伺服端函數隨之改收陣列。

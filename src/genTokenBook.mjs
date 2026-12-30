@@ -1,5 +1,5 @@
 import getDiagSecrets from 'wsemi/src/getDiagSecrets.mjs'
-import cvToken from './cvToken.mjs'
+import cvToken from 'w-serv-broadcast/src/cvToken.mjs'
 
 
 //前端與伺服端各記住之近期token數上限(超過者捨棄最舊者): 每次呼叫皆不同之token(例如帶時間戳)不使記憶體無限成長; 進行中請求之token另以hold保留至請求結束, 不受此上限淘汰
