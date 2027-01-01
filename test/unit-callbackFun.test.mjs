@@ -34,6 +34,16 @@ describe('unit-callbackFun', function() {
 
     let run = genRun(WServWebdataClient, cleans)
 
+    //syncGens, sync generator函數之三種形態: 同async generator函數, 呼叫它不執行本體
+    let syncGens = () => {
+        let sg = function* () {}
+        return [
+            { name: 'sync-generator', value: sg },
+            { name: 'bound-sync-generator', value: sg.bind(null) },
+            { name: 'proxy-of-sync-generator', value: new Proxy(sg, {}) },
+        ]
+    }
+
     //asyncGens, async generator函數之三種形態
     let asyncGens = () => {
         let ag = async function* () {}
@@ -61,13 +71,12 @@ describe('unit-callbackFun', function() {
 
     describe('判定本身(本套件對wsemi之isCallbackFun所依賴之收拒)', function() {
 
-        it('各種函數(一般、箭頭、async、generator、class、bound、方法)、帶偽標籤之真函數、函數之Proxy(含has陷阱拋錯者)為可用', function() {
+        it('各種函數(一般、箭頭、async、class、bound、方法)、帶偽標籤之真函數、函數之Proxy(含has陷阱拋錯者)為可用', function() {
             let plain = function() {}
             let cases = [
                 function() {},
                 () => {},
                 async () => {},
-                function* () {},
                 class {},
                 plain.bind(null),
                 { m() {} }.m,
@@ -84,9 +93,10 @@ describe('unit-callbackFun', function() {
             }
         })
 
-        it('async generator函數(含bound與其Proxy)、不可讀者、非函數(含偽造函數標籤之物件)為不可用, 皆不拋錯', function() {
+        it('generator函數(async與sync, 含bound與其Proxy)、不可讀者、非函數(含偽造函數標籤之物件)為不可用, 皆不拋錯', function() {
             let cases = [
                 ...unusables(),
+                ...syncGens(),
                 ...genUnreadables().filter((u) => u.kind === 'tag'),
                 { name: 'forged-function-tag-object', value: { [Symbol.toStringTag]: 'Function' } },
                 { name: 'undefined', value: undefined },

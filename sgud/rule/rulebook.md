@@ -13,7 +13,9 @@
 | 檔 | 內容 | 條號或節 |
 |---|---|---|
 | `rulebook.md`(本檔) | 總說明、輸入空間之軸、設計要求、對標摘要 | §0 軸、§3 設計要求、§6 對標摘要 |
-| `rulebook_auth.md` | 表操作與函數之授權、函數名、拒絕值、find 白名單、系統函數與輪詢之身分關卡、檢查時限、遠端可增之狀態、表名之讀取、檢測原則 D1～D6、delAll 語意 | R1、R3～R7、R9、R15～R17、R26～R30、R58、〈服務端之檢測原則 D1～D6 之現況〉、〈〔delAll 通道語意(使用者裁示)〕〉 |
+| `rulebook_auth.md` | 函數名之路徑規則、前端可呼叫之函數、拒絕值、`getUserIdByToken` 之取值、檢查時限、啟動提示、各檢查由哪一層負責、權限表、檢測原則 D1～D6 | R5～R7、R9、R26～R28、R30、〈服務端之檢測原則 D1～D6 之現況〉 |
+| `rulebook_table.md` | 表操作預設拒絕、`useDbOrm` 預設、授權之作用範圍、`find` 白名單、表名以自有鍵讀取、delAll 語意 | R1、R3、R4、R15、R58、〈〔delAll 通道語意(使用者裁示)〕〉 |
+| `rulebook_sysfunc.md` | 系統函數之身分關卡(`sysFuncsPublic`)、輪詢之身分關卡、略過與 `clientId` 歸屬、遠端可增之狀態 | R16、R17、R29 |
 | `rulebook_client.md` | 前端設定檢查與同步時序、釋放、停止、首輪輪詢、執行中加入資料表、重取與恢復、token 時限、token 之值與輪詢之等候 | R12～R14、R22、R31～R34、R59 |
 | `rulebook_diag.md` | 建構前拋錯、事件監聽、診斷輸出與遮罩、不可讀之值、函數之判定、通訊物件之判定 | R2、R8、R18、R20、R21、R57 |
 | `rulebook_test.md` | 範例與文件同步、測試配置、計時器相關測試、測試對照 | R10、R11、R19、§2 測試對照 |
@@ -40,7 +42,7 @@
 | find 輸入形狀(資料通道 select/delAll,R15) | 方法{select、delAll、其餘}×參數位置{`__sysInputArgs__` 之型別、args[0]=find、args[1..]多餘參數、授權函數所見之 input、operOrm 所收之 input}×形狀群{W 白名單內、N 非條件物件(null/陣列/字串/數字/布林/二進位)、O 頂層運算子鍵($where/$expr/$or…)、F 欄位層運算子($regex/$gt/$nin…)、V 值與鍵形狀及規模(`length`、Object.prototype 成員名、自有 `__proto__`、點號、超長字串、NUL、`$in` 邊界、重複混型)、P 協定與位置}×JSON 往返後可到達之型別(undefined/函數/Symbol 之鍵消失、Date→字串、NaN→null、二進位標記還原、自有 `__proto__` 鍵)×ORM 後端{lmdb、level、lowdb、mongodb、reladb、postgresql、mdb} | run02 審查之 87 案×5 後端實跑(`tmp/vin02/cases.mjs`、`tmp/vin02/out/`,暫存不入版控);下游實際用法:`git grep` w-web-perm/api/task 之資料通道設定(皆 `methodsExec:['select']`、授權函數不讀 input、客戶端只送無參數 `select()`) |
 | 表名(R58) | {一般、含 `.` 或 `[]`、與 Object.prototype 成員同名(`constructor` 不能為表操作,R5)、`length`} × 站點{以表名取值、以表名為鍵之物件之走訪} | `src/pickTables.mjs`、`src/WServWebdataServerSync.mjs` 之 genTableTags |
 | 不可讀之值(R20) | 值{已撤銷之 Proxy〔物件、函數、陣列〕、全陷阱拋錯之 Proxy、`Symbol.toStringTag` 取值拋錯之物件、`has` 陷阱拋錯之 Proxy〔物件、函數〕、可列舉鍵走訪拋錯之 Proxy〔ownKeys、getPrototypeOf、getOwnPropertyDescriptor〕}×站點{execute 之 func 與 input、getUserIdByToken 與 getToken 之回傳、輪詢關卡之輸入與 token、kpOrm、`$fapi` 之末參數、各設定鍵與元素、通訊物件}×去向{拒絕、拋固定訊息、最低權限之預設、不適用} | `test/tools/unreadable.mjs`;`git grep -nE "\b(isobj\|iseobj\|isarr\|isestr\|isbol\|cstr\|haskey\|chkReadable\|isCallbackFun)\(" -- src` |
-| 函數之判定(R21) | 值{一般／箭頭／async／generator／class／bound／方法、帶偽標籤之真函數、函數之 Proxy〔可讀、has 陷阱拋錯〕、async generator 函數〔直接、bound、Proxy〕、已撤銷之函數 Proxy、全陷阱拋錯之函數 Proxy、非函數〔含偽造 Function 標籤之物件〕}×站點{前端 on／execute／removeListener／off、getToken、getServerMethods、recvData、四個回調、onTrace、`$fapi` 末參數、同步 select;伺服端 on／off、genTag、getUserIdByToken、operOrm、authorizeExec、kpFunExt 之值、onTrace、kpOrm 各表之 on 與 removeListener／off}×去向{接受、拋固定訊息、取預設、作資料參數、reject、`can not find table operation select`、不呼叫} | `git grep -n "isCallbackFun" -- src`;`test/unit-callbackFun.test.mjs` |
+| 函數之判定(R21) | 值{一般／箭頭／async／generator〔同步者自 wsemi 1.9.136 起視為不可用〕／class／bound／方法、帶偽標籤之真函數、函數之 Proxy〔可讀、has 陷阱拋錯〕、async generator 函數〔直接、bound、Proxy〕、已撤銷之函數 Proxy、全陷阱拋錯之函數 Proxy、非函數〔含偽造 Function 標籤之物件〕}×站點{前端 on／execute／removeListener／off、getToken、getServerMethods、recvData、四個回調、onTrace、`$fapi` 末參數、同步 select;伺服端 on／off、genTag、getUserIdByToken、operOrm、authorizeExec、kpFunExt 之值、onTrace、kpOrm 各表之 on 與 removeListener／off}×去向{接受、拋固定訊息、取預設、作資料參數、reject、`can not find table operation select`、不呼叫} | `git grep -n "isCallbackFun" -- src`;`test/unit-callbackFun.test.mjs` |
 | 其他 | 並發、前端參數個數、input 參照、error 事件 | — |
 
 ## 1. 規則

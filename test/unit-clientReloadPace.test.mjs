@@ -3,6 +3,7 @@ import { mock } from 'node:test'
 import evem from 'wsemi/src/evem.mjs'
 import WServWebdataClient from '../src/WServWebdataClient.mjs'
 import { advance } from './tools/serverHarness.mjs'
+import './tools/monoFollowDate.mjs'
 
 
 //前端因待重取而做之重取: 不重抓未失敗之表, 連續未完成者逐輪拉長間隔, 慢速連線下之總耗時

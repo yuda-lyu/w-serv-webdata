@@ -66,6 +66,7 @@
 
 ## 三、最近一次驗證
 
+- 2027-01-02(晚於 1.1.109;w-serv-broadcast 1.1.98、w-sync-webdata 1.1.82、wsemi 1.9.137;函數類設定不接受同步 generator 函數,替換時鐘之測試改使 `performance.now` 隨 `Date` 而行):全套 `npm test` 1027 passing／0 failing／0 pending.
 - 2026-12-30(w-serv-broadcast 1.1.96、w-sync-webdata 1.1.81、wsemi 1.9.132;token 之轉換與輪詢之等候改用 w-serv-broadcast 所供之函數,可等待物件之判定改用 wsemi `isThenable`):全套 `npm test` 1027 passing／0 failing／0 pending(36 個測試檔;`unit-pollToken` 隨函數移至 w-serv-broadcast).
 - 2026-12-30(wd1873;w-serv-broadcast 1.1.95、w-sync-webdata 1.1.81、wsemi 1.9.131;參數個數之上限、前端 token 之型別與輪詢之等候、`useDbOrm` 為 `false` 時之 `tableNamesSync`、長度與重試之文件):全套 `npm test` 1032 passing／0 failing／0 pending(37 個測試檔).新增與改寫之案配改前之 `src` 14 案轉紅(另 `unit-pollToken` 6 案與 `readNamesLoose` 1 案之對象於改前不存在);10 項逐項改回皆轉紅;機械變異 115 項殺 108,其餘 4 項由補案或另選之既有測試檔判殺、3 項等價;新舊對拍 2842 格,預期以外之差異 0.
 - 2026-12-29(sw1768;w-serv-broadcast 1.1.93、w-sync-webdata 1.1.79、wsemi 1.9.129;通訊物件之判定、表名之讀取、設定錯誤與拒絕值之遮罩、`checkFind` 之選項、`addTables` 之訊息):全套 `npm test` 1009 passing／0 failing／0 pending(35 個測試檔).改前之 `src` 配最終測試 23 案轉紅;12 項逐項改回皆轉紅;機械變異 152 項殺 145,其餘 4 項補案後轉為被殺、3 項等價;有效輸入新舊對拍 682 案不同 0.

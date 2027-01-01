@@ -7,7 +7,7 @@ import checkFind, { MAX_IN, MAX_KEYS, MAX_KEY_LEN, MAX_STR } from '../src/checkF
 import { drain } from './tools/tracer.mjs'
 
 
-//資料通道對select、delAll之find做形狀與運算子白名單(帳本R15), 規格句S1~S8見CLAUDE_rulebook.md; 每條it註解標明對應之規格句
+//資料通道對select、delAll之find做形狀與運算子白名單(帳本R15), 規格句S1~S8見sgud/rule/rulebook_table.md; 每條it註解標明對應之規格句
 //[重現]: 缺陷重現測試, 於修前碼(無檢核)須紅; [鎖定]: 行為鎖定測試, 於修前碼須綠
 //S1 find僅可為未給(undefined)或一般物件(原型為Object.prototype或null, 無Symbol鍵與不可列舉之自有屬性)
 //S2 各鍵為識別字(含組合符號), 非$開頭, 不含點, 非Object.prototype之成員名, 非length(暫行), 非prototype, 長度<=MAX_KEY_LEN, 鍵數<=MAX_KEYS

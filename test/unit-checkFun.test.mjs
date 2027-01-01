@@ -7,6 +7,7 @@ import WServWebdataServerExec from '../src/WServWebdataServerExec.mjs'
 import genPollingGate from '../src/genPollingGate.mjs'
 import { flush, drain } from './tools/tracer.mjs'
 import { send, sendExec, sendPoll, waitReply, out, ok, fail, deny, plainErr, errLike, genMk, nCalls, countTimers, watchUnhandled } from './tools/serverHarness.mjs'
+import './tools/monoFollowDate.mjs'
 
 
 //使用端之檢查函數與後端函數(getUserIdByToken、authorizeExec、operOrm、kpFunExt)之失敗處置: 時限、反查結果之型別、對遠端之固定訊息、error事件, 以及token長度上限

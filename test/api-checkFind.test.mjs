@@ -8,7 +8,7 @@ import WServWebdataClient from '../src/WServWebdataClient.mjs'
 import { MAX_IN, MAX_STR } from '../src/checkFind.mjs'
 
 
-//經真HTTP與真w-orm-lowdb驗證資料通道對select、delAll之find白名單(帳本R15), 規格句S1~S8見CLAUDE_rulebook.md與unit-checkFind.test.mjs檔頭
+//經真HTTP與真w-orm-lowdb驗證資料通道對select、delAll之find白名單(帳本R15), 規格句S1~S8見sgud/rule/rulebook_table.md與unit-checkFind.test.mjs檔頭
 //自寫客戶端以WConverhpClient.execute直送input(繞過WServWebdataClient), 驗證JSON與二進位往返後所到達之形狀; 另以官方客戶端WServWebdataClient驗證w-web-*實際用法(無參數select)全數通過
 //[重現]: 缺陷重現測試, 於修前碼(無檢核)須紅; [鎖定]: 行為鎖定測試, 於修前碼須綠
 describe('api-checkFind', function() {

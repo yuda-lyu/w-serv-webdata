@@ -43,7 +43,7 @@ let isGiven = (v) => {
  *
  * 重取：伺服端於執行中加入資料表(見WServWebdataServer之addTables，以mode為'syncFuncs'之廣播告知)，或廣播可能遺失(w-serv-broadcast前端之missed事件，例如伺服端重新啟動、離線過久、輪詢之回覆於途中遺失)時，自動重新取得函數清單與全部資料表時間戳並同步，毋須重新載入，亦不待其後之寫入。新增之函數補綁於getServerMethods所給之同一物件，補綁後發出addServerMethods事件(內容為{ names }，names為新增之函數名陣列；沒有新增者不發出，首次綁定者亦不發出)，getServerMethods仍恰呼叫一次，故使用端須保留該物件本身，以展開等方式複製者不會得到新函數。補綁只及尚無成員之位置：既有成員(含使用端已替換或刪除者)皆不動；新函數名與既有成員衝突者略過並發出error事件(內容為{ msg: 'can not bind server method', err, name }，name為函數名，同一函數名只通知一次)；伺服端已無之函數不移除，呼叫時由伺服端拒絕。一次只有一個重取在途，期間再收到告知者(不論幾次)於結束後恰再做一次；期間已認得之表照常同步，尚不認得之表由重取取得而不發出error事件。函數清單、時間戳或同步表資料未得到伺服端之回覆者(例如傳輸失敗、取得token失敗或逾時)發出error事件，並於下一次輪詢成功、再次連線(w-serv-broadcast前端之open事件)、missed事件或收到廣播時再做：重新取得函數清單與時間戳，未取得之表隨之重新取資料；首次取得亦同(成功時才首次呼叫getServerMethods)。伺服端已回覆而拒絕者(例如permission denied)發出error事件，不因此再做。重取不重抓未失敗之表：就同一時間戳取資料仍在途，或伺服端已回覆而拒絕者，該次略過(亦不列於該次getRefreshState等回調函數所得之時間戳)；惟missed事件或加入資料表發生時已送出者，可能出自原伺服端或原權限，於其後之重取交付時仍未取得者一律重新取資料(其間已取得者不再取)，其後才送出者(例如取時間戳期間由廣播所起)照常略過。連續未完成者逐輪拉長間隔：第一次失敗後於下一次輪詢成功即再做，同一批未完成者連續重取n輪仍未完成者，隔min(2^(n-1), 32)次成功之輪詢才再做(依序為1、2、4、8、16、32次，其後皆為32次；輪詢約每2秒一次)，間隔大於1次時不因收到廣播而提前；全部完成、出現新的未完成項目、再次連線、missed事件或加入資料表時重新計算。不在自動再取之列者有三：①使用端自行呼叫之函數。②使用端以未保留this之函數(例如箭頭函數)替換表操作select之表：其失敗不引起重取，待下一次收到時間戳之廣播(任一同步表變更)時才重新取資料，惟因其他原因重取時一併重新取資料。③[sys:getTableTags]被伺服端拒絕(無權取得時間戳)之前端之同步表資料：其未得到回覆者照常引起重取，即重新取得函數清單與時間戳而再得一則permission denied，但得不到時間戳而不會取得該表，該表待下一次收到時間戳之廣播時才重新取資料。重取之某一請求懸置(連線不斷亦無回覆)者，至該請求結束前不另做，待重取所得之更新隨之延後(已認得之表仍依廣播同步)，每次嘗試之上限為通訊物件之逾時(例如WConverhpClient之opt.timeout，預設5分鐘)，其後另依通訊物件之重試次數。
  *
- * 函數之判定：函數類之設定(instWConverClient之emit、on、execute、removeListener與off，opt.getToken、getServerMethods、recvData、各回調函數與onTrace)須為可讀且非async generator函數之函數(以typeof判定為函數，含函數之Proxy與帶偽標籤之函數)。讀取即拋錯者(例如已撤銷之Proxy)與async generator函數(async function*，呼叫它只回傳產生器物件而不執行函數本體)視同非函數：getToken、getServerMethods、recvData拋該鍵之設定錯誤，其餘回調函數與onTrace視為未給，removeListener、off須至少一者可用。$fapi等請求之末參數為可用之函數者作為進度回調(不送出)，async generator函數同其他值作為一般資料參數送出，不可讀者reject 'invalid args[<i>]: must be a readable value'且不送出。同步表之select(取自getServerMethods所提供之物件)被使用端替換為不可用之函數者，該表以'can not find table operation select'失敗。
+ * 函數之判定：函數類之設定(instWConverClient之emit、on、execute、removeListener與off，opt.getToken、getServerMethods、recvData、各回調函數與onTrace)須為可讀且非generator函數(async與sync)之函數(以typeof判定為函數，含函數之Proxy與帶偽標籤之函數)。讀取即拋錯者(例如已撤銷之Proxy)與generator函數(async function*與function*，呼叫它只回傳產生器物件而不執行函數本體)視同非函數：getToken、getServerMethods、recvData拋該鍵之設定錯誤，其餘回調函數與onTrace視為未給，removeListener、off須至少一者可用。$fapi等請求之末參數為可用之函數者作為進度回調(不送出)，generator函數(async與sync)同其他值作為一般資料參數送出，不可讀者reject 'invalid args[<i>]: must be a readable value'且不送出。同步表之select(取自getServerMethods所提供之物件)被使用端替換為不可用之函數者，該表以'can not find table operation select'失敗。
  *
  * 身分驗證責任：本套件不驗證token，只依opt.getToken於每個請求(含輪詢)帶使用方提供之token；驗證一律由伺服端使用方注入之函數負責(getUserIdByToken反查執行身分，即驗證身分，須完整驗證，不可只解碼或只查id)，前端不可視為已驗證。
  *
@@ -496,7 +496,7 @@ function WServWebdataClient(instWConverClient, opt = {}) {
                 throw new Error(`invalid args[${args.length - 1}]: must be a readable value`)
             }
 
-            //async generator函數不視為進度回調(呼叫它不執行本體), 同一般資料參數送出(R21)
+            //generator函數(async與sync)不視為進度回調(呼叫它不執行本體), 同一般資料參數送出(R21)
             if (isCallbackFun(argLast)) {
                 fprog = argLast
                 args = dropRight(args) //剔除最後的監聽上下傳的進度函數
@@ -969,7 +969,7 @@ function WServWebdataClient(instWConverClient, opt = {}) {
         //funSelect
         let funSelect = get(exec, 'select')
 
-        //check, select可能為使用端替換之函數: 不可用者(已撤銷之Proxy、async generator函數)若照呼叫, 會於監聽內拋錯而pm永不結束
+        //check, select可能為使用端替換之函數: 不可用者(已撤銷之Proxy、generator函數(async與sync))若照呼叫, 會於監聽內拋錯而pm永不結束
         if (!isCallbackFun(funSelect)) {
             input.pm.reject('can not find table operation select')
             return

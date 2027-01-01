@@ -9,6 +9,7 @@ import WServWebdataServer from '../src/WServWebdataServer.mjs'
 import genPollingGate from '../src/genPollingGate.mjs'
 import { flush } from './tools/tracer.mjs'
 import { sendPoll, waitReply, out, deny, genMk, captureConsole, advance } from './tools/serverHarness.mjs'
+import './tools/monoFollowDate.mjs'
 
 
 //輪詢之身分綁定(clientId歸屬)之生命週期、匿名之改綁, 與同時在線數上限(opt.maxClients)

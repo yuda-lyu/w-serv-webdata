@@ -120,13 +120,13 @@
 - 測試:`test/unit-unreadable.test.mjs`(25 條:資料通道 1、輪詢關卡 3、kpOrm 4、前端 5、設定站點伺服端 7／前端 5;建構案經 `test/tools/buildTracked.mjs` 斷言建構失敗時不遺留 interval 並清除)、`test/unit-diagmask.test.mjs`(改寫 1、新增 1,同前);敵意值集 `test/tools/unreadable.mjs`(11 種:標籤不可讀 6、`has` 陷阱拋錯 2、可列舉鍵走訪拋錯 3).
 - 已知限制:①可讀性探針只讀型別標籤、指定鍵之 `in`、鍵之走訪,不展開值之內容(巢狀值之不可讀由下游序列化器負責);探針與其後之判斷函數各讀一次,非原子——對「第 N 次讀取才拋錯」之有狀態 Proxy 不保證(kpOrm 靜默不同步、關卡把帶 `__sysToken__` 之輸入當成舊前端以空身分放行〔降為匿名,非升權〕;輪詢關卡之輸入為 w-serv-broadcast 交入之深複製快照,遠端不可能構造,kpOrm 與末參數為使用端自身之值,取捨同 L24 ⑦);②`unit-unreadable` 之敵意值為本套件自有一份,不取用 wsemi 之 `test/tools/hostileValues.mjs`;③已撤銷之 Proxy 無從於 `execute` 輸入中真實出現(通訊層以 JSON 解析),本規則為防禦縱深;④輪詢關卡於探針之前先讀 `input.clientId`,`get` 陷阱一律拋錯之輸入拋出陷阱原錯誤而非固定訊息(仍為 reject、不反查;修前同;輸入為深複製快照,實務不可達).
 
-### R21 函數之判定(wsemi `isCallbackFun`):可讀、為函數、非 async generator 函數
+### R21 函數之判定(wsemi `isCallbackFun`):可讀、為函數、非 generator 函數(async 與 sync)
 
 - 依據:dspec〈輸入參數之檢測機制〉§3.6 F1(函數為 `typeof v === 'function'`)、§4 V11(讀取拋錯即無效)、§5.2 之「較嚴之 fail-closed 判準須於帳本載明理由並以行為案釘住」(同 §3.6 O1 例外②之作法);2026-12-03 wd844(排程第 844 項)建立本條;2026-12-24 起判定改用 wsemi 之 `isCallbackFun`,原自寫之 `src/isFunUsable.mjs` 已刪(27 種值對拍結果全同;不留相容層,原則 14).
 - 規則:
   - ①本套件對外來函數之判定一律經 `isCallbackFun`,不另寫等價實作;唯 `opt.funLog` 用 `isfun`(與 w-serv-broadcast、w-serv-hapi 同鍵同讀法;其呼叫與失敗由 wsemi `getDiag` 處理).
   - ②**不可讀者視同非函數**:已撤銷之 Proxy、讀取標籤即拋錯之函數 Proxy.只靠 `isfun` 時它通過設定檢查,於建構途中(w-serv-broadcast 前端已啟動輪詢 interval 之後,呼叫通訊物件之 `on` 時)才拋錯.
-  - ③**async generator 函數(含 bound 與其 Proxy)視同非函數**(較 F1 之 `typeof` 嚴):呼叫它只回傳產生器物件而不執行函數本體,本套件之函數皆呼叫後取其作用或回傳值——接受則 `recvData` 之資料、回調之通知靜默遺失,`getUserIdByToken` 靜默失效(牴觸「有給卻無效者拋錯,不靜默忽略」).**同步 generator 函數(`function*`)同樣不執行本體,但接受**(既有行為,與 `isCallbackFun` 同).
+  - ③**async generator 函數(含 bound 與其 Proxy)視同非函數**(較 F1 之 `typeof` 嚴):呼叫它只回傳產生器物件而不執行函數本體,本套件之函數皆呼叫後取其作用或回傳值——接受則 `recvData` 之資料、回調之通知靜默遺失,`getUserIdByToken` 靜默失效(牴觸「有給卻無效者拋錯,不靜默忽略」).同步 generator 函數(`function*`)同樣不執行本體,wsemi 1.9.136 起亦視同非函數(其前為接受).
   - ④**以 `typeof` 判定為函數而可讀者一律接受**:函數之 Proxy(含 `has` 等陷阱拋錯而可呼叫者)、帶偽標籤之真函數.
   - ⑤`$fapi` 末參數:不可讀者 reject(R20);可用之函數為進度回調;async generator 函數同其他值作資料參數送出.
 - 單一擁有者:wsemi `isCallbackFun`(本套件只使用).

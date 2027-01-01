@@ -5,6 +5,7 @@ import WServWebdataClient from '../src/WServWebdataClient.mjs'
 import { flush } from './tools/tracer.mjs'
 import { genRun, linkCtl } from './tools/clientHarness.mjs'
 import { genDefer, tokenKinds } from './tools/tokenKinds.mjs'
+import './tools/monoFollowDate.mjs'
 
 
 //前端之token: getToken所得之值於輪詢與其他請求依同一規則送出, 等候登入期間輪詢不重複等候同一個Promise

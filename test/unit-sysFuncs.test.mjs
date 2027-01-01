@@ -7,6 +7,7 @@ import WServWebdataServer from '../src/WServWebdataServer.mjs'
 import WServWebdataServerExec from '../src/WServWebdataServerExec.mjs'
 import genPollingGate from '../src/genPollingGate.mjs'
 import { genTracer, flush, drain } from './tools/tracer.mjs'
+import './tools/monoFollowDate.mjs'
 
 
 //以evem建構(不開網路), 模擬w-conver-hapi派發execute事件, 驗證系統函數([sys:getFuncList]、[sys:getTableTags]、[sys:polling])之身分關卡:

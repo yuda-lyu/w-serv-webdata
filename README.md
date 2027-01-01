@@ -837,6 +837,9 @@ let cli = new WServWebdataClient(new WConverhpClient({ url: 'http://localhost:80
 ```
 
 ## Breaking changes
+### 函數類設定不接受同步 generator 函數(晚於 1.1.109)
+* **`function*` 視同非函數**(原為接受，隨相依 `wsemi` 1.9.136 之判定改變)：呼叫它只回傳產生器物件而不執行函數本體，接受時該設定靜默失效。處置與 `async function*` 相同：必要之函數於建構時拋錯，`genTag` 與 `onTrace` 視為未給，`$fapi` 末參數作為一般資料參數送出。須配合：改給一般函數或 `async` 函數。
+
 ### 可等待物件之 token(晚於 1.1.108)
 * **`getToken` 回傳具 `then` 函數而非 `Promise` 之物件者，輪詢與函數呼叫皆等候其結果**(1.1.108 視為沒有 token)：同 `await` 之判定。須配合：無；依 1.1.108 改為 `async` 函數或以 `Promise.resolve()` 包裝者不必改回。
 
